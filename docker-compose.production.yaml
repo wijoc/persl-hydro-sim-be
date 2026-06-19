@@ -1,0 +1,13 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/production/Dockerfile
+    ports:
+      - "80:8000" # Map host port 80 to container port 8000
+    env_file:
+      - .env.production # Use a specific prod env file, or rely on system env vars
+    restart: always
+    # remove extra_hosts if the database live in it's own service like RDS
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Crucial for reaching host DB
