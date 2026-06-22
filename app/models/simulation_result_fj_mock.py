@@ -13,7 +13,7 @@ class SimulationResultFjMock(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
-    result_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("simulation_results.uid", ondelete="CASCADE"), Index=True, nullable=False)
+    result_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("simulation_results.uid", ondelete="CASCADE"), index=True, nullable=False)
 
     close_month_soil_moisture: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     close_month_groundwater_storage: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)

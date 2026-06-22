@@ -13,7 +13,7 @@ class DatasetTimeSeries(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
-    dataset_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.uid", ondelete="CASCADE"), Index=True, nullable=False)
+    dataset_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.uid", ondelete="CASCADE"), index=True, nullable=False)
 
     date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     periode_index: Mapped[int] = mapped_column(Integer, nullable=False)

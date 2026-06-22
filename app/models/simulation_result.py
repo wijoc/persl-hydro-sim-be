@@ -13,8 +13,8 @@ class SimulationResult(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
-    simulation_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("simulations.uid", ondelete="CASCADE"), Index=True, nullable=False)
-    simulation_parameter_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("simulation_parameters.uid", ondelete="CASCADE"), Index=True, nullable=False)
+    simulation_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("simulations.uid", ondelete="CASCADE"), index=True, nullable=False)
+    simulation_parameter_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("simulation_parameters.uid", ondelete="CASCADE"), index=True, nullable=False)
 
     result_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     periode_index: Mapped[int] = mapped_column(Integer, nullable=False)
