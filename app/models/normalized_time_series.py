@@ -10,7 +10,7 @@ from app.db.base import Base
 
 class NormalizedTimeSeries(Base):
     __tablename__ = "normalized_time_series"
-    __table_args__ = (Index("idx_dataset_date", "dataset_uid", "date"))
+    __table_args__ = (Index("idx_dataset_date", "dataset_uid", "date"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)

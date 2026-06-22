@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import Integer, Numeric, DateTime, String, func, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID
