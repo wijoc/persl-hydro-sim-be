@@ -17,7 +17,9 @@ class Basin(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     country: Mapped[str] = mapped_column(String(50), nullable=False) # Country ISO Code
+    region: Mapped[str] = mapped_column(String(255), nullable=False) # 
     river_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    river_length: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=True) # river length in m
 
     # split the coordinate, just in case need filtering
     center_latitude: Mapped[Decimal] = mapped_column(Numeric(11, 8), nullable=False)

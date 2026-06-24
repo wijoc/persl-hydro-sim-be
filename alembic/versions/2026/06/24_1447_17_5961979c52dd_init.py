@@ -1,8 +1,8 @@
 """init
 
-Revision ID: fa80705a2918
+Revision ID: 5961979c52dd
 Revises: 
-Create Date: 2026-06-22 10:03:46.718355
+Create Date: 2026-06-24 14:47:17.329294
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = 'fa80705a2918'
+revision: str = '5961979c52dd'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -80,7 +80,9 @@ def upgrade() -> None:
     sa.Column('name', sa.String(length=255), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('country', sa.String(length=50), nullable=False),
+    sa.Column('region', sa.String(length=255), nullable=False),
     sa.Column('river_name', sa.String(length=255), nullable=False),
+    sa.Column('river_length', sa.Numeric(precision=10, scale=2), nullable=True),
     sa.Column('center_latitude', sa.Numeric(precision=11, scale=8), nullable=False),
     sa.Column('center_longitude', sa.Numeric(precision=11, scale=8), nullable=False),
     sa.Column('area_in_m2', sa.Numeric(precision=10, scale=2), nullable=False),
@@ -104,25 +106,22 @@ def upgrade() -> None:
     op.create_index(op.f('ix_basins_updated_by'), 'basins', ['updated_by'], unique=False)
     op.create_table('basin_infiltration_coefficient_matrix',
     sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
     sa.Column('soil_type_uid', sa.UUID(), nullable=False),
     sa.Column('land_usage_uid', sa.UUID(), nullable=False),
     sa.Column('infiltration_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
     sa.ForeignKeyConstraint(['land_usage_uid'], ['basin_land_usages.uid'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['soil_type_uid'], ['basin_soil_types.uid'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
+    sa.PrimaryKeyConstraint('id')
     )
     op.create_index('idx_basin_infiltration_matrix', 'basin_infiltration_coefficient_matrix', ['soil_type_uid', 'land_usage_uid'], unique=False)
     op.create_table('basin_land_usage_relations',
     sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
     sa.Column('basin_uid', sa.UUID(), nullable=False),
     sa.Column('land_usage_uid', sa.UUID(), nullable=False),
+    sa.Column('percentage', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.ForeignKeyConstraint(['basin_uid'], ['basins.uid'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['land_usage_uid'], ['basin_land_usages.uid'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
+    sa.PrimaryKeyConstraint('id')
     )
     op.create_index('idx_basin_land_usage', 'basin_land_usage_relations', ['basin_uid', 'land_usage_uid'], unique=False)
     op.create_table('basin_parameters',
@@ -130,6 +129,7 @@ def upgrade() -> None:
     sa.Column('uid', sa.UUID(), nullable=False),
     sa.Column('basin_uid', sa.UUID(), nullable=False),
     sa.Column('infiltration_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('exposed_surface_factor', sa.Numeric(precision=5, scale=4), nullable=False),
     sa.Column('runoff_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
     sa.Column('soil_moisture_capacity_in_mm', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('baseflow_factor', sa.Numeric(precision=5, scale=4), nullable=False),
@@ -174,13 +174,12 @@ def upgrade() -> None:
     op.create_index(op.f('ix_basin_polygons_updated_by'), 'basin_polygons', ['updated_by'], unique=False)
     op.create_table('basin_soil_type_relations',
     sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
     sa.Column('basin_uid', sa.UUID(), nullable=False),
     sa.Column('soil_type_uid', sa.UUID(), nullable=False),
+    sa.Column('percentage', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.ForeignKeyConstraint(['basin_uid'], ['basins.uid'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['soil_type_uid'], ['basin_soil_types.uid'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
+    sa.PrimaryKeyConstraint('id')
     )
     op.create_index('idx_basin_soil_type', 'basin_soil_type_relations', ['basin_uid', 'soil_type_uid'], unique=False)
     op.create_table('projects',
