@@ -1,0 +1,61 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.dependencies.database import get_db
+
+from app.core.message_i18n import message
+from app.core.schemas.api_response import ApiResponse
+
+from app.modules.basins.schemas.basin_requests import BasinFilter
+from app.modules.basins.schemas.basin_responses import BasinListResponse
+
+from app.modules.basins.basin_repository import BasinRepository
+from app.modules.basins.basin_service import BasinService
+from app.modules.basins.schemas import *
+
+router = APIRouter(prefix = "/basins", tags=["Basins"])
+
+def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> BasinService:
+    return BasinService(repository = BasinRepository(db))
+
+
+@router.get("/", response_model = ApiResponse)
+async def list_basins(
+    service: Annotated[BasinService, Depends(_get_service)],
+    filters: Annotated[BasinFilter, Depends()]
+):
+    basins = await service.get_all_basins(filters)
+    return ApiResponse(
+        status = 200,
+        success = True,
+        message = message("basins.list_success"),
+        data = basins
+    )
+
+# @router.post("/", response_model = ApiResponse)
+# async def create_basin(
+#     service: Annotated[BasinService, Depends(_get_service)],
+#     data: Annotated[BasinCreate, Depends()]
+# ):
+#     basin = await service.create_basin(data)
+#     return ApiResponse(
+#         status = 201,
+#         success = True,
+#         message = message("basins.create_success"),
+#         data = basin
+#     )
+
+# @router.get("/{id}", response_model = ApiResponse)
+# async def get_basin_detail(
+#     service: Annotated[BasinService, Depends(_get_service)],
+#     id: int
+# ):
+#     basin = await service.get_basin_by_id(id)
+#     return ApiResponse(
+#         status = 200,
+#         success = True,
+#         message = message("basins.detail_success"),
+#         data = basin
+#     )

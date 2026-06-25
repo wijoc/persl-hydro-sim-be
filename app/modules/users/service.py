@@ -3,8 +3,8 @@ import uuid
 from fastapi import HTTPException, status
 
 from app.models.user import User
-from app.repositories.user_repository import UserRepository
-from app.schemas.user import UserCreate, UserUpdate
+from app.modules.users.repository import UserRepository
+from app.modules.users.schemas import UserCreate, UserUpdate
 
 
 class UserService:
