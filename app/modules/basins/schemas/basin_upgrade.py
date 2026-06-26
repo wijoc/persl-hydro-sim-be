@@ -38,7 +38,7 @@ class BasinLandUsageInput(BaseModel):
     percentage: Annotated[Decimal, Field(ge=0, le=100)]
 
 
-class BasinCreateRequest(BaseModel):
+class BasinUpgradeRequest(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
         alias_generator=to_camel,
@@ -55,8 +55,19 @@ class BasinCreateRequest(BaseModel):
     area_in_m2: Annotated[Decimal, Field(gt=0)]
     avg_elevation_in_m: Annotated[Decimal, Field(ge=0)]
     slope_percentage: Annotated[Decimal, Field(ge=0, le=100)]
-    soil_types: Annotated[list[BasinSoilTypeInput], Field(min_length=1)]
-    land_usages: Annotated[list[BasinLandUsageInput], Field(min_length=1)]
+    soil_types: list[BasinSoilTypeInput]
+    land_usages: list[BasinLandUsageInput]
     polygons: Annotated[list[Coordinate], Field(min_length=3)]
     base_parameters: BasinParameters
     status: Annotated[BasinStatus, Field(default=BasinStatus.draft)]
+
+
+class BasinUpgradeResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator=to_camel,
+        populate_by_name=True,
+    )
+    
+    uid: uuid.UUID
+    name: str

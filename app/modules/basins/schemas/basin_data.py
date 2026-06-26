@@ -38,7 +38,17 @@ class BasinParameters(BaseModel):
     runoff_coefficient: Decimal
     baseflow_factor: Decimal
 
-class BasinLandUsageDistribution(BaseModel):
+class BasinLandUsages(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator=to_camel,
+        populate_by_name=True # "True" to allow both alias and regular field name
+    )
+
+    label: str
+    percentage: Decimal
+
+class BasinSoilTypes(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
         alias_generator=to_camel,

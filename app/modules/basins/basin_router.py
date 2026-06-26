@@ -10,7 +10,7 @@ from app.core.schemas.api_response import ApiError, ApiResponse
 
 from app.modules.basins.schemas.basin_requests import BasinFilter
 from app.modules.basins.schemas.basin_responses import BasinListResponse
-from app.modules.basins.schemas.basin_create_request import BasinCreateRequest
+from app.modules.basins.schemas.basin_create import BasinCreateRequest
 
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.basins.basin_service import BasinService
@@ -34,6 +34,31 @@ async def list_basins(
         message = message("basins.list_success"),
         data = basins
     )
+
+
+@router.get(
+    "/{uid}", 
+    response_model = ApiResponse,
+    status_code = status.HTTP_200_OK,
+    responses = { 
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiError,
+            "description": "Basin not found",
+        }
+    }
+)
+async def get_basin_detail(
+    service: Annotated[BasinService, Depends(_get_service)],
+    uid: int
+):
+    basin = await service.get_basin_by_id(uid)
+    return ApiResponse(
+        status = 200,
+        success = True,
+        message = message("basins.detail_success"),
+        data = basin
+    )
+
 
 @router.post(
     "/",
@@ -60,15 +85,28 @@ async def create_basin(
         data = basin,
     )
 
-# @router.get("/{id}", response_model = ApiResponse)
-# async def get_basin_detail(
-#     service: Annotated[BasinService, Depends(_get_service)],
-#     id: int
-# ):
-#     basin = await service.get_basin_by_id(id)
-#     return ApiResponse(
-#         status = 200,
-#         success = True,
-#         message = message("basins.detail_success"),
-#         data = basin
-#     )
+
+@router.put(
+    "/{uid}", 
+    response_model = ApiResponse,
+    status_code = status.HTTP_200_OK,
+    responses = { 
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        }
+    }
+)
+async def upgrade_basin(
+    service: Annotated[BasinService, Depends(_get_service)],
+    uid: int,
+    data: BasinUpgradeRequest,
+):
+    basin = await service.upgrade_basin(uid, data)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("basins.upgrade_success"),
+        data = basin,
+    )
+

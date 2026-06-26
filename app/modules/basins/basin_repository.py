@@ -1,3 +1,5 @@
+from fastapi import HTTPException, status
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, asc, func
 
@@ -10,7 +12,7 @@ from app.models.basin_soil_type_relation import BasinSoilTypeRelation
 from app.models.basin_land_usage_relation import BasinLandUsageRelation
 from app.models.project import Project
 from app.modules.basins.schemas import BasinFilter
-from app.modules.basins.schemas.basin_create_request import BasinCreateRequest
+from app.modules.basins.schemas.basin_create import BasinCreateRequest
 
 import logging
 
@@ -57,7 +59,6 @@ class BasinRepository:
         results = await self.db.execute(stmt)
         return results.scalars().all()
 
-
     async def select_basins_with_project_count_by_filter(self, filters: dict) -> list[dict]:
         # Create the subquery for project count
         project_count_subq = (
@@ -65,6 +66,7 @@ class BasinRepository:
                 Project.basin_uid,
                 func.count().label("total_project")
             )
+            .where(Project.deleted_at.is_(None))
             .group_by(Project.basin_uid)
             .subquery()
         )
@@ -105,7 +107,7 @@ class BasinRepository:
         result = await self.db.execute(stmt)
         rows = result.all()
 
-        # 3. Format the result into a list of dictionaries,
+        # Format the result into a list of dictionaries,
         # variable `rows` is Basin Object, so we need to remap here
         basins_with_counts = []
         for row in rows:
@@ -116,6 +118,38 @@ class BasinRepository:
             basins_with_counts.append(basin_dict)
         return basins_with_counts
         
+    async def select_basins_option_by_filter(self, filters: dict) -> list[dict]:
+        # Main query joining the Basin model with the subquery
+        stmt = (
+            select(Basin)
+            .where(Basin.deleted_at.is_(None))
+        )
+        
+        # Apply filters
+        status = filters.get("status")
+        if status:
+            stmt = stmt.where(Basin.status == status)
+        
+        search = filters.get("search")
+        if search:
+            stmt = stmt.where(Basin.name.ilike(f"%{search}%"))
+        
+        order_by = filters.get("order_by", "created_at")
+        order = filters.get("order", "asc")
+        
+        order_column = getattr(Basin, order_by, Basin.created_at)
+        if order.lower() == "desc":
+            stmt = stmt.order_by(desc(order_column))
+        else:
+            stmt = stmt.order_by(asc(order_column))
+        
+        result = await self.db.execute(stmt)
+        basins = result.scalars().all()
+
+        return [
+            {k: v for k, v in basin.__dict__.items() if k != "_sa_instance_state"} # Remove SQLAlchemy internal state
+            for basin in basins
+        ]
 
     async def get_by_uid(self, basin_uid: uuid.UUID) -> Basin | None:
         result = await self.db.execute(select(Basin).where(Basin.uid == basin_uid))
@@ -184,3 +218,25 @@ class BasinRepository:
         await self.db.flush()   # assign DB-generated IDs without committing
         await self.db.refresh(basin)
         return basin
+
+    async def select_basin_by_id(self, uid: uuid.UUID) -> Basin:
+        # Main query joining the Basin model with the subquery
+        stmt = (
+            select(
+                Basin
+            )
+            .where(Basin.deleted_at.is_(None))
+        )
+
+        # Apply filters
+        stmt = stmt.where(Basin.uid == uid)
+        
+        result = await self.db.execute(stmt)
+        row = result.scalar_one_or_none()
+        
+        if not row:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Basin not found")
+        
+        # Format the result into a dictionary
+        basin_dict = {k: v for k, v in row.__dict__.items() if k != "_sa_instance_state"}
+        return basin_dict

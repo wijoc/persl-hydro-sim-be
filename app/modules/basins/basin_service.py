@@ -1,4 +1,3 @@
-from app.modules.basins.schemas.basin_create_request import BasinCreateRequest
 from fastapi import HTTPException, status
 
 import uuid
@@ -8,7 +7,8 @@ from decimal import Decimal
 from app.models.basin import Basin
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.basins.schemas.basin_requests import BasinFilter
-from app.modules.basins.schemas.basin_responses import BasinDetailResponse, BasinResponse
+from app.modules.basins.schemas.basin_responses import BasinDetailResponse, BasinResponse, BasinOptionResponse
+from app.modules.basins.schemas.basin_create import BasinCreateRequest, BasinCreateResponse
 import logging
 
 
@@ -18,22 +18,22 @@ class BasinService:
     def __init__(self, repository: BasinRepository) -> None:
         self.repository = repository
 
-    async def get_all_basins(self, query_params: BasinFilter) -> list[BasinResponse]:
+    async def get_all_basins(self, query_params: BasinFilter) -> list[BasinResponse] | list[BasinOptionResponse]:
         # Whitelist of allowed sortable columns to prevent unauthorized sorting / AttributeError
         allowed_order_by = {"created_at", "name", "river_name", "status"}
         allowed_order = {"asc", "desc"}
         order_by = query_params.order_by if query_params.order_by in allowed_order_by else "created_at"
 
         # Construct a sanitized dictionary/DTO to decouple router schemas from repository
-        # 1. Sanitize 'order_by' and order
+        # Sanitize 'order_by' and order
         order_by = query_params.order_by if query_params.order_by in allowed_order_by else "created_at"
         order = query_params.order if query_params.order in allowed_order else "asc"
 
-        # 2. Sanitize 'status'
+        # Sanitize 'status'
         allowed_statuses = {"active", "inactive"}
         status = query_params.status if query_params.status in allowed_statuses else None
 
-        # 3. Sanitize 'search' (trim whitespace and skip if empty string)
+        # Sanitize 'search' (trim whitespace and skip if empty string)
         search = query_params.search.strip() if query_params.search else None
 
         safe_filters = {
@@ -45,27 +45,43 @@ class BasinService:
             "search": search,
         }
 
-        basins_data = await self.repository.select_basins_with_project_count_by_filter(safe_filters)
-        
-        # --- Data Transformation & Validation ---
-        # 1. `[ ... for basin in basins_data ]` is a Python "list comprehension". 
-        #    It's a concise way to loop over every dictionary in the `basins_data` list 
-        #    and create a brand new list from the results.
-        #
-        # 2. `BasinResponse` is a Pydantic model. Pydantic is used by FastAPI for data validation.
-        #
-        # 3. `model_validate(basin)` is a Pydantic v2 function. 
-        #    It takes the raw Python dictionary (`basin`) returned by our repository, 
-        #    checks if it has all the required fields (like uid, name, project_count) with the right types, 
-        #    and converts it into a structured `BasinResponse` object (also known as a DTO - Data Transfer Object).
-        #
-        # 4. Why do we do this here? 
-        #    Returning fully validated Pydantic objects from the service ensures the Router 
-        #    gets exactly what it expects. It prevents FastAPI from throwing internal 
-        #    "Serialization Errors" when it tries to convert raw database models into JSON for the API response.
-        return [BasinResponse.model_validate(basin) for basin in basins_data]
+        # Sanitize filter view
+        allowed_view = {'overview', 'option'}
+        view = query_params.view if query_params.view in allowed_view else 'overview'
 
-    async def create_basin(self, body: BasinCreateRequest) -> BasinDetailResponse:
+        if (view == 'overview') :
+            basins_data = await self.repository.select_basins_with_project_count_by_filter(safe_filters)
+            
+            # --- Data Transformation & Validation ---
+            # 1. `[ ... for basin in basins_data ]` is a Python "list comprehension". 
+            #    It's a concise way to loop over every dictionary in the `basins_data` list 
+            #    and create a brand new list from the results.
+            #
+            # 2. `BasinResponse` is a Pydantic model. Pydantic is used by FastAPI for data validation.
+            #
+            # 3. `model_validate(basin)` is a Pydantic v2 function. 
+            #    It takes the raw Python dictionary (`basin`) returned by our repository, 
+            #    checks if it has all the required fields (like uid, name, project_count) with the right types, 
+            #    and converts it into a structured `BasinResponse` object (also known as a DTO - Data Transfer Object).
+            #
+            # 4. Why do we do this here? 
+            #    Returning fully validated Pydantic objects from the service ensures the Router 
+            #    gets exactly what it expects. It prevents FastAPI from throwing internal 
+            #    "Serialization Errors" when it tries to convert raw database models into JSON for the API response.
+            return [BasinResponse.model_validate(basin) for basin in basins_data]
+        else :
+            # Remove limit and offset if view is option
+            safe_filters.pop("limit")
+            safe_filters.pop("offset")
+            
+            basins_data = await self.repository.select_basins_option_by_filter(safe_filters)
+            return [BasinOptionResponse.model_validate(basin) for basin in basins_data]
+
+    async def show_basin(self, uid: uuid.UUID) -> BasinDetailResponse:
+        basin = await self.repository.select_basin_by_id(uid)
+        return BasinDetailResponse.model_validate(basin)
+
+    async def create_basin(self, body: BasinCreateRequest) -> BasinCreateResponse:
         # Sanitize free-text string fields (strip leading/trailing whitespace)
         body.name = body.name.strip()
         if body.description:
@@ -75,4 +91,4 @@ class BasinService:
         body.river_name = body.river_name.strip()
 
         basin = await self.repository.create_basin(body)
-        return BasinDetailResponse.model_validate(basin)
+        return BasinCreateResponse.model_validate(basin)

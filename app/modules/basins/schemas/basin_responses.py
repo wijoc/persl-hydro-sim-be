@@ -35,7 +35,6 @@ class BasinListResponse(BaseModel):
     data: list[BasinResponse]
     metadata: PaginationResponse
 
-
 class BasinDetailResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
@@ -49,7 +48,6 @@ class BasinDetailResponse(BaseModel):
     description: str | None = None
     country: str
     region: str
-    project_count: int
     status: str
     river_name: str
     river_length: Decimal | None = None
@@ -60,5 +58,16 @@ class BasinDetailResponse(BaseModel):
     last_updated_at: datetime | None = None
     center_coordinate: BasinCenterCoordinate
     parameters: BasinParameters
-    land_use_distribution: list[BasinLandUsageDistribution]
+    land_usages: list[BasinLandUsages]
+    soil_types: list[BasinSoilTypes]
     polygons: list[Coordinate]
+
+class BasinOptionResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator=to_camel,
+        populate_by_name=True,
+    )
+
+    uid: uuid.UUID
+    name: str
