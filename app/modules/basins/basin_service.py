@@ -1,3 +1,4 @@
+from app.modules.basins.schemas.basin_create_request import BasinCreateRequest
 from fastapi import HTTPException, status
 
 import uuid
@@ -7,7 +8,7 @@ from decimal import Decimal
 from app.models.basin import Basin
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.basins.schemas.basin_requests import BasinFilter
-from app.modules.basins.schemas.basin_responses import BasinResponse
+from app.modules.basins.schemas.basin_responses import BasinDetailResponse, BasinResponse
 import logging
 
 
@@ -63,3 +64,15 @@ class BasinService:
         #    gets exactly what it expects. It prevents FastAPI from throwing internal 
         #    "Serialization Errors" when it tries to convert raw database models into JSON for the API response.
         return [BasinResponse.model_validate(basin) for basin in basins_data]
+
+    async def create_basin(self, body: BasinCreateRequest) -> BasinDetailResponse:
+        # Sanitize free-text string fields (strip leading/trailing whitespace)
+        body.name = body.name.strip()
+        if body.description:
+            body.description = body.description.strip()
+        body.country = body.country.strip()
+        body.region = body.region.strip()
+        body.river_name = body.river_name.strip()
+
+        basin = await self.repository.create_basin(body)
+        return BasinDetailResponse.model_validate(basin)

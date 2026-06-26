@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Generic, TypeVar
 from app.shared.schemas import PaginationResponse
 
 from pydantic import BaseModel, ConfigDict
@@ -15,16 +15,19 @@ class ErrorData(BaseModel):
     field: str
     message: list[str]
 
-class ApiResponse(BaseModel): 
+T = TypeVar("T")
+
+
+class ApiResponse(BaseModel, Generic[T]):
     model_config = ConfigDict(
         from_attributes=True,
         alias_generator=to_camel
     )
-    
+
     status: int = 200
     success: bool
     message: str | None = None
-    data: Any
+    data: T
     meta: PaginationResponse | None = None
 
 class ApiError(BaseModel): 

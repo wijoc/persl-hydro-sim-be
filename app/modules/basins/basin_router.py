@@ -6,10 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies.database import get_db
 
 from app.core.message_i18n import message
-from app.core.schemas.api_response import ApiResponse
+from app.core.schemas.api_response import ApiError, ApiResponse
 
 from app.modules.basins.schemas.basin_requests import BasinFilter
 from app.modules.basins.schemas.basin_responses import BasinListResponse
+from app.modules.basins.schemas.basin_create_request import BasinCreateRequest
 
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.basins.basin_service import BasinService
@@ -28,24 +29,36 @@ async def list_basins(
 ):
     basins = await service.get_all_basins(filters)
     return ApiResponse(
-        status = 200,
+        status = status.HTTP_200_OK,
         success = True,
         message = message("basins.list_success"),
         data = basins
     )
 
-# @router.post("/", response_model = ApiResponse)
-# async def create_basin(
-#     service: Annotated[BasinService, Depends(_get_service)],
-#     data: Annotated[BasinCreate, Depends()]
-# ):
-#     basin = await service.create_basin(data)
-#     return ApiResponse(
-#         status = 201,
-#         success = True,
-#         message = message("basins.create_success"),
-#         data = basin
-#     )
+@router.post(
+    "/",
+
+    # For documentation and format when send response
+    response_model = ApiResponse,
+    status_code = status.HTTP_201_CREATED,
+    responses = { 
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        }
+    },
+)
+async def create_basin(
+    service: Annotated[BasinService, Depends(_get_service)],
+    data: BasinCreateRequest,
+):
+    basin = await service.create_basin(data)
+    return ApiResponse(
+        status = status.HTTP_201_CREATED,
+        success = True,
+        message = message("basins.create_success"),
+        data = basin,
+    )
 
 # @router.get("/{id}", response_model = ApiResponse)
 # async def get_basin_detail(

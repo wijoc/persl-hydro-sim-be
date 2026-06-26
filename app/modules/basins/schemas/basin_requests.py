@@ -24,29 +24,3 @@ class BasinFilter(BaseModel):
     @property
     def offset(self) -> int:
         return (self.page - 1) * self.limit
-
-
-class BasinCreate(BaseModel):
-    name: str
-    description: str | None = None
-    country: str
-    river_name: str
-    center_latitude: Decimal
-    center_longitude: Decimal
-    area_in_m2: Decimal
-    avg_elevation_in_m: Decimal
-    slope_percentage: Decimal
-    status: str = "active"
-
-
-class BasinUpdate(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    country: str | None = None
-    river_name: str | None = None
-    center_latitude: Decimal | None = None
-    center_longitude: Decimal | None = None
-    area_in_m2: Decimal | None = None
-    avg_elevation_in_m: Decimal | None = None
-    slope_percentage: Decimal | None = None
-    status: str | None = None

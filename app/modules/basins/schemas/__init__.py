@@ -1,4 +1,10 @@
-from .basin_requests import BasinCreate, BasinUpdate, BasinFilter
+from .basin_requests import BasinFilter
 from .basin_responses import BasinListResponse, BasinDetailResponse
+from .basin_create_request import BasinCreateRequest
 
-__all__ = ["BasinCreate", "BasinUpdate", "BasinFilter", "BasinListResponse", "BasinDetailResponse"]
+__all__ = [
+    "BasinFilter",
+    "BasinListResponse",
+    "BasinDetailResponse",
+    "BasinCreateRequest",
+]
