@@ -6,12 +6,12 @@ from sqlalchemy import select, desc, asc, func
 import uuid
 from app.models.basin import Basin
 from app.models.basin_polygon import BasinPolygon
-from app.models.basin_parameter import BasinParameters as BasinParametersModel
+from app.models.basin_parameter import BasinParameters
 from app.models.basin_soil_type import BasinSoilType
 from app.models.basin_soil_type_relation import BasinSoilTypeRelation
 from app.models.basin_land_usage_relation import BasinLandUsageRelation
+from app.models.basin_land_usage import BasinLandUsage
 from app.models.project import Project
-from app.modules.basins.schemas import BasinFilter
 from app.modules.basins.schemas.basin_create import BasinCreateRequest
 
 import logging
@@ -19,15 +19,18 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+# Personal Notes : 
+# 1. use prefix : select if function return data list
+# 2. use prefix : get if function return single data
 class BasinRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def get_all(self) -> list[Basin]:
+    async def select_all(self) -> list[Basin]:
         results = await self.db.executed(select(Basin).order_by(Basin.created_at.desc()))
         return results.scalars().all()
 
-    async def get_by_filter(self, filters: dict) -> list[Basin]:
+    async def select_by_filter(self, filters: dict) -> list[Basin]:
         # Base statement
         stmt = select(Basin)
 
@@ -151,9 +154,62 @@ class BasinRepository:
             for basin in basins
         ]
 
-    async def get_by_uid(self, basin_uid: uuid.UUID) -> Basin | None:
-        result = await self.db.execute(select(Basin).where(Basin.uid == basin_uid))
-        return result.scalar_one_or_none()
+    async def get_by_uid(self, basin_uid: uuid.UUID) -> dict | None:
+        # Get Basin
+        stmt = select(Basin).where(Basin.uid == basin_uid, Basin.deleted_at.is_(None))
+        result = await self.db.execute(stmt)
+        basin = result.scalar_one_or_none()
+        
+        if not basin:
+            return None
+            
+        basin_dict = {k: v for k, v in basin.__dict__.items() if k != "_sa_instance_state"}
+        
+        # Format center_coordinate
+        basin_dict['center_coordinate'] = {
+            "center_latitude": basin.center_latitude,
+            "center_longitude": basin.center_longitude,
+        }
+
+        # Get Parameters
+        params_stmt = select(BasinParameters).where(BasinParameters.basin_uid == basin_uid)
+        params_result = await self.db.execute(params_stmt)
+        params = params_result.scalar_one_or_none()
+        if params:
+            basin_dict['parameters'] = {k: v for k, v in params.__dict__.items() if k != "_sa_instance_state"}
+        else:
+            basin_dict['parameters'] = None
+
+        # Get Polygons
+        polygon_stmt = select(BasinPolygon).where(BasinPolygon.basin_uid == basin_uid)
+        polygon_result = await self.db.execute(polygon_stmt)
+        polygon = polygon_result.scalar_one_or_none()
+        if polygon and polygon.polygon_geojson:
+            basin_dict['polygons'] = [
+                {"latitude": p[0], "longitude": p[1]} for p in polygon.polygon_geojson
+            ]
+        else:
+            basin_dict['polygons'] = []
+
+        # Get Soil Types
+        soil_stmt = (
+            select(BasinSoilType.name.label("label"), BasinSoilTypeRelation.percentage)
+            .join(BasinSoilTypeRelation, BasinSoilType.uid == BasinSoilTypeRelation.soil_type_uid)
+            .where(BasinSoilTypeRelation.basin_uid == basin_uid)
+        )
+        soil_result = await self.db.execute(soil_stmt)
+        basin_dict['soil_types'] = [{"label": row.label, "percentage": row.percentage} for row in soil_result.all()]
+
+        # Get Land Usages
+        land_stmt = (
+            select(BasinLandUsage.name.label("label"), BasinLandUsageRelation.percentage)
+            .join(BasinLandUsageRelation, BasinLandUsage.uid == BasinLandUsageRelation.land_usage_uid)
+            .where(BasinLandUsageRelation.basin_uid == basin_uid)
+        )
+        land_result = await self.db.execute(land_stmt)
+        basin_dict['land_usages'] = [{"label": row.label, "percentage": row.percentage} for row in land_result.all()]
+
+        return basin_dict
 
     async def create_basin(self, data: BasinCreateRequest) -> Basin:
         basin_uid = uuid.uuid7()
@@ -218,25 +274,3 @@ class BasinRepository:
         await self.db.flush()   # assign DB-generated IDs without committing
         await self.db.refresh(basin)
         return basin
-
-    async def select_basin_by_id(self, uid: uuid.UUID) -> Basin:
-        # Main query joining the Basin model with the subquery
-        stmt = (
-            select(
-                Basin
-            )
-            .where(Basin.deleted_at.is_(None))
-        )
-
-        # Apply filters
-        stmt = stmt.where(Basin.uid == uid)
-        
-        result = await self.db.execute(stmt)
-        row = result.scalar_one_or_none()
-        
-        if not row:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Basin not found")
-        
-        # Format the result into a dictionary
-        basin_dict = {k: v for k, v in row.__dict__.items() if k != "_sa_instance_state"}
-        return basin_dict

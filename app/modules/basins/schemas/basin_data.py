@@ -1,6 +1,6 @@
 from decimal import Decimal
 from numbers import Number
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, AliasChoices
 
 from pydantic.alias_generators import to_camel
 
@@ -32,7 +32,9 @@ class BasinParameters(BaseModel):
         populate_by_name=True # "True" to allow both alias and regular field name
     )
 
-    soil_moisture_capacity: Decimal
+    soil_moisture_capacity: Decimal = Field(
+        validation_alias=AliasChoices("soil_moisture_capacity_in_mm", "soil_moisture_capacity", "soilMoistureCapacity")
+    )
     infiltration_coefficient: Decimal
     exposed_surface_factor: Decimal
     runoff_coefficient: Decimal
@@ -46,7 +48,7 @@ class BasinLandUsages(BaseModel):
     )
 
     label: str
-    percentage: Decimal
+    percentage: float
 
 class BasinSoilTypes(BaseModel):
     model_config = ConfigDict(
@@ -56,4 +58,4 @@ class BasinSoilTypes(BaseModel):
     )
 
     label: str
-    percentage: Decimal
+    percentage: float

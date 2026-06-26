@@ -1,3 +1,4 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
@@ -49,9 +50,9 @@ async def list_basins(
 )
 async def get_basin_detail(
     service: Annotated[BasinService, Depends(_get_service)],
-    uid: int
+    uid: uuid.UUID
 ):
-    basin = await service.get_basin_by_id(uid)
+    basin = await service.show_basin(uid)
     return ApiResponse(
         status = 200,
         success = True,
@@ -99,7 +100,7 @@ async def create_basin(
 )
 async def upgrade_basin(
     service: Annotated[BasinService, Depends(_get_service)],
-    uid: int,
+    uid: uuid.UUID,
     data: BasinUpgradeRequest,
 ):
     basin = await service.upgrade_basin(uid, data)

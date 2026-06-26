@@ -3,10 +3,10 @@ from datetime import datetime
 from decimal import Decimal
 from numbers import Number
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, AliasChoices
 from pydantic.alias_generators import to_camel
 
-from app.shared.schemas import PaginationResponse
+from app.shared.schemas import PaginationResponse, FormattedDatetime
 from app.modules.basins.schemas.basin_data import *
 
 
@@ -19,12 +19,16 @@ class BasinResponse(BaseModel):
 
     uid: uuid.UUID
     name: str
-    area_in_m2: Decimal
+    area: float = Field(
+        validation_alias=AliasChoices("area_in_m2", "areaInM2")
+    )
     country: str
     region: str
     status: str
-    last_updated_at: datetime | None = None
     project_count: int
+    last_updated_at: FormattedDatetime | None = Field(
+        validation_alias=AliasChoices("last_updated_at", "lastUpdatedAt", "updated_at", "updatedAt")
+    )
 
 class BasinListResponse(BaseModel):
     model_config = ConfigDict(
@@ -50,17 +54,21 @@ class BasinDetailResponse(BaseModel):
     region: str
     status: str
     river_name: str
-    river_length: Decimal | None = None
-    area_in_m2: Decimal
-    avg_elevation_in_m: Decimal
-    slope_percentage: Decimal
-    created_at: datetime
-    last_updated_at: datetime | None = None
+    river_length: float | None = None
+    area: float = Field(
+        validation_alias=AliasChoices("area_in_m2", "areaInM2")
+    )
+    avg_elevation: float = Field(
+        validation_alias=AliasChoices("avg_elevation_in_m", "avgElevationInM")
+    )
+    slope_percentage: float
+    created_at: FormattedDatetime
+    last_updated_at: FormattedDatetime | None = None
     center_coordinate: BasinCenterCoordinate
-    parameters: BasinParameters
+    parameters: BasinParameters # Keep using decimal and not float to prevent precision loss
     land_usages: list[BasinLandUsages]
     soil_types: list[BasinSoilTypes]
-    polygons: list[Coordinate]
+    polygons: list[Coordinate] # Keep using decimal and not float to prevent precision loss
 
 class BasinOptionResponse(BaseModel):
     model_config = ConfigDict(

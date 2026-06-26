@@ -1,7 +1,7 @@
-from typing import Generic, TypeVar
+from typing import Generic, TypeVar, Any
 from app.shared.schemas import PaginationResponse
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_serializer
 from pydantic.alias_generators import to_camel
 
 
@@ -29,6 +29,14 @@ class ApiResponse(BaseModel, Generic[T]):
     message: str | None = None
     data: T
     meta: PaginationResponse | None = None
+
+    @model_serializer(mode='wrap')
+    def serialize_model(self, handler) -> dict[str, Any]:
+        res = handler(self)
+        if res.get('meta') is None:
+            res.pop('meta', None)
+        return res
+
 
 class ApiError(BaseModel): 
     model_config = ConfigDict(
