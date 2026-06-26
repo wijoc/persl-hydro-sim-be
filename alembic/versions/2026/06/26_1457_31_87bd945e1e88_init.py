@@ -1,8 +1,8 @@
 """init
 
-Revision ID: 5961979c52dd
+Revision ID: 87bd945e1e88
 Revises: 
-Create Date: 2026-06-24 14:47:17.329294
+Create Date: 2026-06-26 14:57:31.343057
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '5961979c52dd'
+revision: str = '87bd945e1e88'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -82,7 +82,7 @@ def upgrade() -> None:
     sa.Column('country', sa.String(length=50), nullable=False),
     sa.Column('region', sa.String(length=255), nullable=False),
     sa.Column('river_name', sa.String(length=255), nullable=False),
-    sa.Column('river_length', sa.Numeric(precision=10, scale=2), nullable=True),
+    sa.Column('river_length', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('center_latitude', sa.Numeric(precision=11, scale=8), nullable=False),
     sa.Column('center_longitude', sa.Numeric(precision=11, scale=8), nullable=False),
     sa.Column('area_in_m2', sa.Numeric(precision=10, scale=2), nullable=False),
