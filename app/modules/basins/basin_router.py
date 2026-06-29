@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies.database import get_db
 
 from app.core.message_i18n import message
-from app.core.schemas.api_response import ApiError, ApiResponse
+from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 
 # from app.modules.basins.schemas.basin_requests import BasinFilter
 # from app.modules.basins.schemas.basin_responses import BasinListResponse
@@ -24,7 +24,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> BasinService:
     return BasinService(repository = BasinRepository(db))
 
 
-@router.get("/", response_model = ApiResponse)
+@router.get("/", response_model = ApiResponse[list[BasinListResponse]])
 async def list_basins(
     request: Request,
     service: Annotated[BasinService, Depends(_get_service)],
@@ -49,11 +49,15 @@ async def list_basins(
 
 @router.get(
     "/{uid}", 
-    response_model = ApiResponse,
+    response_model = ApiResponse[BasinDetailResponse],
     status_code = status.HTTP_200_OK,
     responses = { 
-        status.HTTP_404_NOT_FOUND: {
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
             "description": "Basin not found",
         }
     }
@@ -75,7 +79,7 @@ async def get_basin_detail(
     "/",
 
     # For documentation and format when send response
-    response_model = ApiResponse,
+    response_model = ApiResponse[BasinCreateResponse],
     status_code = status.HTTP_201_CREATED,
     responses = { 
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
@@ -99,12 +103,16 @@ async def create_basin(
 
 @router.put(
     "/{uid}", 
-    response_model = ApiResponse,
+    response_model = ApiResponse[BasinUpdateResponse],
     status_code = status.HTTP_200_OK,
     responses = { 
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Basin not found",
         }
     }
 )

@@ -21,7 +21,7 @@ class ApiResponse(BaseModel, Generic[T]):
     meta: PaginationResponse | None = None
 
     @model_serializer(mode='wrap')
-    def serialize_model(self, handler) -> dict[str, Any]:
+    def serialize_model(self, handler):
         res = handler(self)
         if res.get('meta') is None:
             res.pop('meta', None)
@@ -35,5 +35,17 @@ class ApiError(BaseModel):
     )
     
     status: int
+    success: bool = False
     message: str
     errors: dict[str, list[str]] | None = None
+
+class ApiNotFound(BaseModel): 
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator=to_camel
+    )
+    
+    status: int = 404
+    message: str
+    errors: None = None
+    
