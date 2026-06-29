@@ -34,8 +34,13 @@ class BasinService:
         order = query_params.order if query_params.order in allowed_order else "asc"
 
         # Sanitize 'status'
-        allowed_statuses = {"active", "inactive"}
-        status = query_params.status if query_params.status in allowed_statuses else None
+        allowed_statuses = {"draft", "active", "inactive"}
+        status = None
+        if query_params.status:
+            raw_statuses = [s.strip() for s in query_params.status.split(",")]
+            status = [s for s in raw_statuses if s in allowed_statuses]
+            if not status:
+                status = None
 
         # Sanitize 'search' (trim whitespace and skip if empty string)
         search = query_params.search.strip() if query_params.search else None

@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -26,9 +26,17 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> BasinService:
 
 @router.get("/", response_model = ApiResponse)
 async def list_basins(
+    request: Request,
     service: Annotated[BasinService, Depends(_get_service)],
     filters: Annotated[BasinFilter, Depends()]
 ):
+    # Manually extract status to support multiple query params, and handle both : 
+    # status=a&status=b, or 
+    # status[]=a&status[]=b
+    statuses = request.query_params.getlist("status") + request.query_params.getlist("status[]")
+    if statuses:
+        filters.status = ",".join(statuses)
+
     basins, meta = await service.get_all_basins(filters)
     return ApiResponse(
         status = status.HTTP_200_OK,

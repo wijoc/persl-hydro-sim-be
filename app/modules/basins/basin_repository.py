@@ -38,7 +38,7 @@ class BasinRepository:
         # Filter by status
         status = filters.get("status")
         if status:
-            stmt = stmt.where(Basin.status == status)
+            stmt = stmt.where(Basin.status.in_(status))
         
         # Search filter
         search = filters.get("search")
@@ -88,7 +88,7 @@ class BasinRepository:
         # Apply filters
         status = filters.get("status")
         if status:
-            stmt = stmt.where(Basin.status == status)
+            stmt = stmt.where(Basin.status.in_(status))
         
         search = filters.get("search")
         if search:
@@ -127,7 +127,7 @@ class BasinRepository:
         
         status = filters.get("status")
         if status:
-            stmt = stmt.where(Basin.status == status)
+            stmt = stmt.where(Basin.status.in_(status))
         
         search = filters.get("search")
         if search:
@@ -146,7 +146,7 @@ class BasinRepository:
         # Apply filters
         status = filters.get("status")
         if status:
-            stmt = stmt.where(Basin.status == status)
+            stmt = stmt.where(Basin.status.in_(status))
         
         search = filters.get("search")
         if search:
