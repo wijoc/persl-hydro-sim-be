@@ -222,10 +222,11 @@ class BasinRepository:
             country=data.country,
             region=data.region,
             river_name=data.river_name,
+            river_length=data.river_length,
             center_latitude=data.center_latitude,
             center_longitude=data.center_longitude,
-            area_in_m2=data.area_in_m2,
-            avg_elevation_in_m=data.avg_elevation_in_m,
+            area_in_m2=data.area,
+            avg_elevation_in_m=data.avg_elevation,
             slope_percentage=data.slope_percentage,
             status=data.status.value,
         )
@@ -240,7 +241,7 @@ class BasinRepository:
         self.db.add(polygon)
 
         # Insert basin parameters
-        params = BasinParametersModel(
+        params = BasinParameters(
             uid=uuid.uuid7(),
             basin_uid=basin_uid,
             infiltration_coefficient=data.base_parameters.infiltration_coefficient,
