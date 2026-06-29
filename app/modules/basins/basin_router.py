@@ -29,12 +29,13 @@ async def list_basins(
     service: Annotated[BasinService, Depends(_get_service)],
     filters: Annotated[BasinFilter, Depends()]
 ):
-    basins = await service.get_all_basins(filters)
+    basins, meta = await service.get_all_basins(filters)
     return ApiResponse(
         status = status.HTTP_200_OK,
         success = True,
         message = message("basins.list_success"),
-        data = basins
+        data = basins,
+        meta = meta
     )
 
 

@@ -11,7 +11,9 @@ from app.modules.basins.schemas.basin_requests import BasinFilter
 from app.modules.basins.schemas.basin_responses import BasinDetailResponse, BasinResponse, BasinOptionResponse
 from app.modules.basins.schemas.basin_create import BasinCreateRequest, BasinCreateResponse
 from app.modules.basins.schemas.basin_update import BasinUpdateRequest, BasinUpdateResponse
+from app.shared.schemas.pagination_response import PaginationResponse
 import logging
+import math
 
 
 logger = logging.getLogger(__name__)
@@ -20,7 +22,7 @@ class BasinService:
     def __init__(self, repository: BasinRepository) -> None:
         self.repository = repository
 
-    async def get_all_basins(self, query_params: BasinFilter) -> list[BasinResponse] | list[BasinOptionResponse]:
+    async def get_all_basins(self, query_params: BasinFilter) -> tuple[list[BasinResponse] | list[BasinOptionResponse], PaginationResponse | None]:
         # Whitelist of allowed sortable columns to prevent unauthorized sorting / AttributeError
         allowed_order_by = {"created_at", "name", "river_name", "status"}
         allowed_order = {"asc", "desc"}
@@ -70,14 +72,28 @@ class BasinService:
             #    Returning fully validated Pydantic objects from the service ensures the Router 
             #    gets exactly what it expects. It prevents FastAPI from throwing internal 
             #    "Serialization Errors" when it tries to convert raw database models into JSON for the API response.
-            return [BasinResponse.model_validate(basin) for basin in basins_data]
+            basins = [BasinResponse.model_validate(basin) for basin in basins_data]
+            
+            # Pagination calculation
+            total_results = await self.repository.count_basins_by_filter(safe_filters)
+            limit = query_params.limit if query_params.limit > 0 else 10
+            total_pages = math.ceil(total_results / limit) if total_results > 0 else 1
+            current_page = query_params.page
+            
+            meta = PaginationResponse(
+                page=current_page,
+                page_size=limit,
+                total_pages=total_pages,
+                total_results=total_results
+            )
+            return basins, meta
         else :
             # Remove limit and offset if view is option
             safe_filters.pop("limit")
             safe_filters.pop("offset")
             
             basins_data = await self.repository.select_basins_option_by_filter(safe_filters)
-            return [BasinOptionResponse.model_validate(basin) for basin in basins_data]
+            return [BasinOptionResponse.model_validate(basin) for basin in basins_data], None
 
     async def show_basin(self, uid: uuid.UUID) -> BasinDetailResponse:
         basin = await self.repository.get_by_uid(uid)

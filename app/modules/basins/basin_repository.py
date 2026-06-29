@@ -51,9 +51,9 @@ class BasinRepository:
         
         order_column = getattr(Basin, order_by, Basin.created_at)
         if order.lower() == "desc":
-            stmt = stmt.order_by(desc(order_column))
+            stmt = stmt.order_by(desc(order_column), desc(Basin.uid))
         else:
-            stmt = stmt.order_by(asc(order_column))
+            stmt = stmt.order_by(asc(order_column), asc(Basin.uid))
         
         # Apply pagination
         offset = filters.get("offset", 0)
@@ -99,9 +99,9 @@ class BasinRepository:
         
         order_column = getattr(Basin, order_by, Basin.created_at)
         if order.lower() == "desc":
-            stmt = stmt.order_by(desc(order_column))
+            stmt = stmt.order_by(desc(order_column), desc(Basin.uid))
         else:
-            stmt = stmt.order_by(asc(order_column))
+            stmt = stmt.order_by(asc(order_column), asc(Basin.uid))
         
         offset = filters.get("offset", 0)
         limit = filters.get("limit", 10)
@@ -121,6 +121,20 @@ class BasinRepository:
             basin_dict['project_count'] = row.project_count
             basins_with_counts.append(basin_dict)
         return basins_with_counts
+
+    async def count_basins_by_filter(self, filters: dict) -> int:
+        stmt = select(func.count(Basin.uid)).where(Basin.deleted_at.is_(None))
+        
+        status = filters.get("status")
+        if status:
+            stmt = stmt.where(Basin.status == status)
+        
+        search = filters.get("search")
+        if search:
+            stmt = stmt.where(Basin.name.ilike(f"%{search}%"))
+            
+        result = await self.db.execute(stmt)
+        return result.scalar_one()
         
     async def select_basins_option_by_filter(self, filters: dict) -> list[dict]:
         # Main query joining the Basin model with the subquery
@@ -143,9 +157,9 @@ class BasinRepository:
         
         order_column = getattr(Basin, order_by, Basin.created_at)
         if order.lower() == "desc":
-            stmt = stmt.order_by(desc(order_column))
+            stmt = stmt.order_by(desc(order_column), desc(Basin.uid))
         else:
-            stmt = stmt.order_by(asc(order_column))
+            stmt = stmt.order_by(asc(order_column), asc(Basin.uid))
         
         result = await self.db.execute(stmt)
         basins = result.scalars().all()
