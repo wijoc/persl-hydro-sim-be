@@ -9,13 +9,14 @@ from app.dependencies.database import get_db
 from app.core.message_i18n import message
 from app.core.schemas.api_response import ApiError, ApiResponse
 
-from app.modules.basins.schemas.basin_requests import BasinFilter
-from app.modules.basins.schemas.basin_responses import BasinListResponse
-from app.modules.basins.schemas.basin_create import BasinCreateRequest
+# from app.modules.basins.schemas.basin_requests import BasinFilter
+# from app.modules.basins.schemas.basin_responses import BasinListResponse
+# from app.modules.basins.schemas.basin_create import BasinCreateRequest
+# from app.modules.basins.schemas.basin_update import BasinUpdateRequest
+from app.modules.basins.schemas import *
 
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.basins.basin_service import BasinService
-from app.modules.basins.schemas import *
 
 router = APIRouter(prefix = "/basins", tags=["Basins"])
 
@@ -98,16 +99,16 @@ async def create_basin(
         }
     }
 )
-async def upgrade_basin(
+async def update_basin(
     service: Annotated[BasinService, Depends(_get_service)],
     uid: uuid.UUID,
-    data: BasinUpgradeRequest,
+    data: BasinUpdateRequest,
 ):
-    basin = await service.upgrade_basin(uid, data)
+    basin = await service.update_basin(uid, data)
     return ApiResponse(
         status = status.HTTP_200_OK,
         success = True,
-        message = message("basins.upgrade_success"),
+        message = message("basins.updated"),
         data = basin,
     )
 

@@ -6,36 +6,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field, AliasChoices
 from pydantic.alias_generators import to_camel
 
-from app.modules.basins.schemas.basin_data import BasinParameters, Coordinate
-
-
-class BasinStatus(str, Enum):
-    active = "active"
-    inactive = "inactive"
-    draft = "draft"
-    require = "require"
-
-
-class BasinSoilTypeInput(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True,
-    )
-
-    soil_type_uid: uuid.UUID
-    percentage: Annotated[Decimal, Field(ge=0, le=100)]
-
-
-class BasinLandUsageInput(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True,
-    )
-
-    land_usage_uid: uuid.UUID
-    percentage: Annotated[Decimal, Field(ge=0, le=100)]
+from app.modules.basins.schemas.basin_data import BasinParameters, Coordinate, BasinStatus, BasinSoilTypeInput, BasinLandUsageInput
 
 
 class BasinCreateRequest(BaseModel):

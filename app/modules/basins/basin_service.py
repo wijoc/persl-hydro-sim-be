@@ -1,3 +1,4 @@
+from app.core.message_i18n import message
 from fastapi import HTTPException, status
 
 import uuid
@@ -9,6 +10,7 @@ from app.modules.basins.basin_repository import BasinRepository
 from app.modules.basins.schemas.basin_requests import BasinFilter
 from app.modules.basins.schemas.basin_responses import BasinDetailResponse, BasinResponse, BasinOptionResponse
 from app.modules.basins.schemas.basin_create import BasinCreateRequest, BasinCreateResponse
+from app.modules.basins.schemas.basin_update import BasinUpdateRequest, BasinUpdateResponse
 import logging
 
 
@@ -81,7 +83,7 @@ class BasinService:
         basin = await self.repository.get_by_uid(uid)
         
         if not basin:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Basin not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))
             
         return BasinDetailResponse.model_validate(basin)
 
@@ -96,3 +98,20 @@ class BasinService:
 
         basin = await self.repository.create_basin(body)
         return BasinCreateResponse.model_validate(basin)
+
+    async def update_basin(self, uid: uuid.UUID, body: BasinUpdateRequest) -> BasinUpdateResponse:
+        basin = await self.repository.get_by_uid(uid)
+        
+        if not basin:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))
+
+        # Sanitize free-text string fields (strip leading/trailing whitespace)
+        body.name = body.name.strip()
+        if body.description:
+            body.description = body.description.strip()
+        body.country = body.country.strip()
+        body.region = body.region.strip()
+        body.river_name = body.river_name.strip()
+
+        basin = await self.repository.update_basin(uid, body)
+        return BasinUpdateResponse.model_validate(basin)

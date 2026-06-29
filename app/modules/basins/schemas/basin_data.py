@@ -1,5 +1,9 @@
 from decimal import Decimal
+from enum import Enum
 from numbers import Number
+from typing import Annotated
+import uuid
+
 from pydantic import BaseModel, ConfigDict, Field, AliasChoices
 
 from pydantic.alias_generators import to_camel
@@ -59,3 +63,31 @@ class BasinSoilTypes(BaseModel):
 
     label: str
     percentage: float
+
+class BasinStatus(str, Enum):
+    active = "active"
+    inactive = "inactive"
+    draft = "draft"
+    require = "require"
+
+
+class BasinSoilTypeInput(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator=to_camel,
+        populate_by_name=True,
+    )
+
+    soil_type_uid: uuid.UUID
+    percentage: Annotated[Decimal, Field(ge=0, le=100)]
+
+
+class BasinLandUsageInput(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator=to_camel,
+        populate_by_name=True,
+    )
+
+    land_usage_uid: uuid.UUID
+    percentage: Annotated[Decimal, Field(ge=0, le=100)]
