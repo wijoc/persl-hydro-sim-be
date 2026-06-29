@@ -5,16 +5,6 @@ from pydantic import BaseModel, ConfigDict, model_serializer
 from pydantic.alias_generators import to_camel
 
 
-class ErrorData(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True # "True" to allow both alias and regular field name 
-    )
-    
-    field: str
-    message: list[str]
-
 T = TypeVar("T")
 
 
@@ -46,4 +36,4 @@ class ApiError(BaseModel):
     
     status: int
     message: str
-    errors: list[ErrorData] | None = None
+    errors: dict[str, list[str]] | None = None

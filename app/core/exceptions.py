@@ -2,7 +2,7 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 
-from app.core.schemas.api_response import ApiError, ErrorData
+from app.core.schemas.api_response import ApiError
 from app.core.message_i18n import message
 
 
@@ -33,14 +33,14 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
       does not match the expected Pydantic schema (e.g. BasinFilter).
     - We format each failing field + its error message into our `ErrorData` shape.
     """
-    errors = [
-        ErrorData(
-            # `loc` is a tuple like ('query', 'page') — join it into "query.page"
-            field = ".".join(str(part) for part in err["loc"]),
-            message = [err["msg"]],
-        )
-        for err in exc.errors()
-    ]
+    errors: dict[str, list[str]] = {}
+    for err in exc.errors():
+        # Key `loc` is a tuple like ('query', 'page') — join it into "query.page"
+        loc = [str(part) for part in err["loc"] if str(part) != "body"]
+        field = ".".join(loc) or "unknown"
+        if field not in errors:
+            errors[field] = []
+        errors[field].append(err["msg"])
 
     return JSONResponse(
         status_code = 422,
