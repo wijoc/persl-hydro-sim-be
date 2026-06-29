@@ -33,12 +33,16 @@ async def seed_land_usages() -> None:
                 ),
                 BasinLandUsage(
                     uid=uuid.uuid7(),
-                    name="Urban"
+                    name="Secondary Forest"
                 ),
                 BasinLandUsage(
                     uid=uuid.uuid7(),
                     name="Water Body"
-                )
+                ),
+                BasinLandUsage(
+                    uid=uuid.uuid7(),
+                    name="Open"
+                ),
             ]
 
             # Insert Process

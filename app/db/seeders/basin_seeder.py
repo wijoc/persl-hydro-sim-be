@@ -17,95 +17,380 @@ async def seed_basins() -> None:
     async with async_session() as session:
         basin_count = await session.scalar(select(func.count()).select_from(Basin))
         if basin_count == 0:
-            # Basin Data
-            basin_uid = uuid.uuid7()
-            basin = Basin(
-                uid=basin_uid,
-                name="Basin 1",
-                description="This is a dummy basin.",
-                country="ID",
-                region="DKI Jakarta",
-                river_name="Kali Ciliwung",
-                river_length=Decimal("130000.00"), # river length in m
-                center_latitude=Decimal("-6.2088"),
-                center_longitude=Decimal("106.8456"),
-                area_in_m2=Decimal("1000000.00"),
-                avg_elevation_in_m=Decimal("50.00"),
-                slope_percentage=Decimal("5.00"),
-                status="active"
-            )
+            basins_data = [
+                {
+                    "name": "Upper Citarum Basin",
+                    "description": "Sample watershed representing mixed urban and agricultural catchment.",
+                    "country": "Indonesia",
+                    "region": "West Java",
+                    "riverName": "Citarum River",
+                    "riverLength": 297.0,
+                    "centerLatitude": -6.9147,
+                    "centerLongitude": 107.6098,
+                    "area": 1820.5,
+                    "avgElevation": 725,
+                    "slopePercent": 12.8,
+                    "polygons": [
+                        {
+                            "latitude": -6.85,
+                            "longitude": 107.50
+                        },
+                        {
+                            "latitude": -6.85,
+                            "longitude": 107.72
+                        },
+                        {
+                            "latitude": -6.98,
+                            "longitude": 107.72
+                        },
+                        {
+                            "latitude": -6.98,
+                            "longitude": 107.50
+                        }
+                    ],
+                    "soilTypes": [
+                        {
+                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                            "percentage": 0.40
+                        },
+                        {
+                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b563ea5361",
+                            "percentage": 0.30
+                        },
+                        {
+                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b6d3813b8c",
+                            "percentage": 0.20
+                        },
+                        {
+                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b7d7b21591",
+                            "percentage": 0.10
+                        }
+                    ],
+                    "landUsages": [
+                        {
+                            "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                            "percentage": 0.30
+                        },
+                        {
+                            "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                            "percentage": 0.35
+                        },
+                        {
+                            "landUsageUid": "019f02f1-15f6-7146-887f-f7fd723f4e9e",
+                            "percentage": 0.20
+                        },
+                        {
+                            "landUsageUid": "019f02f1-15f6-7146-887f-f7ff8c75b6f5",
+                            "percentage": 0.15
+                        }
+                    ],
+                    "baseParameters": {
+                    "infiltrationCoefficient": 0.62,
+                    "runoffCoefficient": 0.41,
+                    "soilMoistureCapacity": 185,
+                    "baseflowFactor": 0.36,
+                    "exposedSurfaceFactor": 0.22
+                    },
+                    "status": "active"
+                },
+                {
+                    "name": "Brantas Highland Catchment",
+                    "description": "Mountainous basin dominated by forest and plantations.",
+                    "country": "Indonesia",
+                    "region": "East Java",
+                    "riverName": "Brantas River",
+                    "riverLength": 320.0,
+                    "centerLatitude": -7.9797,
+                    "centerLongitude": 112.6304,
+                    "area": 1265.7,
+                    "avgElevation": 980,
+                    "slopePercent": 18.4,
+                    "polygons": [
+                    {
+                        "latitude": -7.90,
+                        "longitude": 112.55
+                    },
+                    {
+                        "latitude": -7.90,
+                        "longitude": 112.75
+                    },
+                    {
+                        "latitude": -8.05,
+                        "longitude": 112.75
+                    },
+                    {
+                        "latitude": -8.05,
+                        "longitude": 112.55
+                    }
+                    ],
+                    "soilTypes": [
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b9e3c425d9",
+                        "percentage": 0.35
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03bafc2f2fca",
+                        "percentage": 0.25
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b0b9ce81b0",
+                        "percentage": 0.25
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                        "percentage": 0.15
+                    }
+                    ],
+                    "landUsages": [
+                    {
+                        "landUsageUid": "019f02f1-15f6-7146-887f-f7fd723f4e9e",
+                        "percentage": 0.50
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                        "percentage": 0.25
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15f6-7146-887f-f800e42edecb",
+                        "percentage": 0.15
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                        "percentage": 0.10
+                    }
+                    ],
+                    "baseParameters": {
+                    "infiltrationCoefficient": 0.74,
+                    "runoffCoefficient": 0.28,
+                    "soilMoistureCapacity": 245,
+                    "baseflowFactor": 0.48,
+                    "exposedSurfaceFactor": 0.11
+                    },
+                    "status": "active"
+                },
+                {
+                    "name": "Bengawan Solo Middle Basin",
+                    "description": "Large agricultural watershed with low gradient.",
+                    "country": "Indonesia",
+                    "region": "Central Java",
+                    "riverName": "Bengawan Solo",
+                    "riverLength": 600.0,
+                    "centerLatitude": -7.5686,
+                    "centerLongitude": 110.8295,
+                    "area": 3850.2,
+                    "avgElevation": 235,
+                    "slopePercent": 4.9,
+                    "polygons": [
+                    {
+                        "latitude": -7.48,
+                        "longitude": 110.70
+                    },
+                    {
+                        "latitude": -7.48,
+                        "longitude": 110.95
+                    },
+                    {
+                        "latitude": -7.67,
+                        "longitude": 110.95
+                    },
+                    {
+                        "latitude": -7.67,
+                        "longitude": 110.70
+                    }
+                    ],
+                    "soilTypes": [
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03bafc2f2fca",
+                        "percentage": 0.45
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b6d3813b8c",
+                        "percentage": 0.25
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                        "percentage": 0.20
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b563ea5361",
+                        "percentage": 0.10
+                    }
+                    ],
+                    "landUsages": [
+                    {
+                        "landUsageUid": "019f02f1-15f6-7146-887f-f7fe28ca3b8e",
+                        "percentage": 0.55
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                        "percentage": 0.20
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                        "percentage": 0.15
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15f6-7146-887f-f800e42edecb",
+                        "percentage": 0.10
+                    }
+                    ],
+                    "baseParameters": {
+                    "infiltrationCoefficient": 0.58,
+                    "runoffCoefficient": 0.46,
+                    "soilMoistureCapacity": 160,
+                    "baseflowFactor": 0.29,
+                    "exposedSurfaceFactor": 0.26
+                    },
+                    "status": "draft"
+                },
+                {
+                    "name": "Kapuas Upper Watershed",
+                    "description": "Humid tropical forest watershed with extensive river network.",
+                    "country": "Indonesia",
+                    "region": "West Kalimantan",
+                    "riverName": "Kapuas River",
+                    "riverLength": 1143.0,
+                    "centerLatitude": 0.1322,
+                    "centerLongitude": 111.0965,
+                    "area": 7215.4,
+                    "avgElevation": 420,
+                    "slopePercent": 7.6,
+                    "polygons": [
+                    {
+                        "latitude": 0.20,
+                        "longitude": 111.00
+                    },
+                    {
+                        "latitude": 0.20,
+                        "longitude": 111.20
+                    },
+                    {
+                        "latitude": 0.05,
+                        "longitude": 111.20
+                    },
+                    {
+                        "latitude": 0.05,
+                        "longitude": 111.00
+                    }
+                    ],
+                    "soilTypes": [
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b9e3c425d9",
+                        "percentage": 0.40
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03bafc2f2fca",
+                        "percentage": 0.30
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b0b9ce81b0",
+                        "percentage": 0.20
+                    },
+                    {
+                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                        "percentage": 0.10
+                    }
+                    ],
+                    "landUsages": [
+                    {
+                        "landUsageUid": "019f02f1-15f6-7146-887f-f7fd723f4e9e",
+                        "percentage": 0.65
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15f6-7146-887f-f800e42edecb",
+                        "percentage": 0.15
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                        "percentage": 0.15
+                    },
+                    {
+                        "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                        "percentage": 0.05
+                    }
+                    ],
+                    "baseParameters": {
+                    "infiltrationCoefficient": 0.79,
+                    "runoffCoefficient": 0.21,
+                    "soilMoistureCapacity": 285,
+                    "baseflowFactor": 0.57,
+                    "exposedSurfaceFactor": 0.08
+                    },
+                    "status": "inactive"
+                }
+            ]
+            
+            db_land_usages = (await session.scalars(select(BasinLandUsage))).all()
+            db_soil_types = (await session.scalars(select(BasinSoilType))).all()
 
-            # Basin Polygon
-            basin_polygon = BasinPolygon(
-                uid=uuid.uuid7(),
-                basin_uid=basin_uid,
-                polygon_geojson=[
-                    [106.8456, -6.2088],
-                    [106.8457, -6.2088],
-                    [106.8457, -6.2089],
-                    [106.8456, -6.2089],
-                    [106.8456, -6.2088]
-                ]
-            )
-
-            # Basin Parameter
-            basin_parameter = BasinParameters(
-                uid=uuid.uuid7(),
-                basin_uid=basin_uid,
-                soil_moisture_capacity_in_mm=Decimal("78.20"),
-                infiltration_coefficient=Decimal("0.50"),
-                exposed_surface_factor=Decimal("0.80"),
-                runoff_coefficient=Decimal("0.70"),
-                baseflow_factor=Decimal("0.60")
-            )
-
-            # Fetch existing land usages and soil types
-            land_usages = (await session.scalars(select(BasinLandUsage).limit(3))).all()
-            soil_types = (await session.scalars(select(BasinSoilType).limit(2))).all()
-
-            if len(land_usages) < 3 or len(soil_types) < 2:
+            if len(db_land_usages) < 1 or len(db_soil_types) < 1:
                 print("Error: Not enough land usages or soil types found. Please run their seeders first.")
                 return
 
-            # basin land use distribution
-            basin_land_usage_distribution = [
-                BasinLandUsageRelation(
-                    basin_uid=basin_uid,
-                    land_usage_uid=land_usages[0].uid,
-                    percentage=Decimal("20.00")
-                ),
-                BasinLandUsageRelation(
-                    basin_uid=basin_uid,
-                    land_usage_uid=land_usages[1].uid,
-                    percentage=Decimal("70.00")
-                ),
-                BasinLandUsageRelation(
-                    basin_uid=basin_uid,
-                    land_usage_uid=land_usages[2].uid,
-                    percentage=Decimal("10.00")
-                )
-            ]
+            basins = []
+            polygons = []
+            parameters = []
+            land_usages = []
+            soil_types = []
 
-            # basin soil type distribution
-            basin_soil_type_distribution = [
-                BasinSoilTypeRelation(
-                    basin_uid=basin_uid,
-                    soil_type_uid=soil_types[0].uid,
-                    percentage=Decimal("20.00")
-                ),
-                BasinSoilTypeRelation(
-                    basin_uid=basin_uid,
-                    soil_type_uid=soil_types[1].uid,
-                    percentage=Decimal("10.00")
+            for item in basins_data:
+                basin_uid = uuid.uuid7()
+                basin = Basin(
+                    uid=basin_uid,
+                    name=item["name"],
+                    description=item["description"],
+                    country=item["country"],
+                    region=item["region"],
+                    river_name=item["riverName"],
+                    river_length=Decimal(str(item["riverLength"])),
+                    center_latitude=Decimal(str(item["centerLatitude"])),
+                    center_longitude=Decimal(str(item["centerLongitude"])),
+                    area_in_m2=Decimal(str(item["area"])),
+                    avg_elevation_in_m=Decimal(str(item["avgElevation"])),
+                    slope_percentage=Decimal(str(item["slopePercent"])),
+                    status=item["status"]
                 )
-            ]
+                basins.append(basin)
 
-            # Insert Process
-            session.add(basin)
-            session.add(basin_polygon)
-            session.add(basin_parameter)
-            session.add_all(basin_land_usage_distribution)
-            session.add_all(basin_soil_type_distribution)
+                polygons.append(BasinPolygon(
+                    uid=uuid.uuid7(),
+                    basin_uid=basin_uid,
+                    polygon_geojson=[[p["longitude"], p["latitude"]] for p in item["polygons"]]
+                ))
+
+                params = item["baseParameters"]
+                parameters.append(BasinParameters(
+                    uid=uuid.uuid7(),
+                    basin_uid=basin_uid,
+                    soil_moisture_capacity_in_mm=Decimal(str(params["soilMoistureCapacity"])),
+                    infiltration_coefficient=Decimal(str(params["infiltrationCoefficient"])),
+                    exposed_surface_factor=Decimal(str(params["exposedSurfaceFactor"])),
+                    runoff_coefficient=Decimal(str(params["runoffCoefficient"])),
+                    baseflow_factor=Decimal(str(params["baseflowFactor"]))
+                ))
+
+                for idx, lu in enumerate(item["landUsages"]):
+                    db_lu = db_land_usages[idx % len(db_land_usages)]
+                    land_usages.append(BasinLandUsageRelation(
+                        basin_uid=basin_uid,
+                        land_usage_uid=db_lu.uid,
+                        percentage=Decimal(str(lu["percentage"]))
+                    ))
+
+                for idx, st in enumerate(item["soilTypes"]):
+                    db_st = db_soil_types[idx % len(db_soil_types)]
+                    soil_types.append(BasinSoilTypeRelation(
+                        basin_uid=basin_uid,
+                        soil_type_uid=db_st.uid,
+                        percentage=Decimal(str(st["percentage"]))
+                    ))
+
+            session.add_all(basins)
+            session.add_all(polygons)
+            session.add_all(parameters)
+            session.add_all(land_usages)
+            session.add_all(soil_types)
+            
             await session.commit()
             print("Basins and related tables seeded successfully.")
         else:

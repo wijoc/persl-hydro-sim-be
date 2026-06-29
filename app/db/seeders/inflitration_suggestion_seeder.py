@@ -35,7 +35,7 @@ def get_infiltration_coefficient(land_name: str, soil_name: str) -> Decimal:
         row = [0.45, 0.35, 0.25, 0.15]
     elif "urban" in land_lower or "settlement" in land_lower:
         row = [0.15, 0.10, 0.05, 0.02]
-    elif "water" in land_lower:
+    elif "water" in land_lower or "water body" in land_lower:
         row = [0.00, 0.00, 0.00, 0.00]
     elif "mining" in land_lower or "rock" in land_lower:
         row = [0.10, 0.08, 0.04, 0.01]
