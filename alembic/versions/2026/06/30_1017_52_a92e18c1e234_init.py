@@ -1,8 +1,8 @@
 """init
 
-Revision ID: 87bd945e1e88
+Revision ID: a92e18c1e234
 Revises: 
-Create Date: 2026-06-26 14:57:31.343057
+Create Date: 2026-06-30 10:17:52.863431
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '87bd945e1e88'
+revision: str = 'a92e18c1e234'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -182,9 +182,39 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('idx_basin_soil_type', 'basin_soil_type_relations', ['basin_uid', 'soil_type_uid'], unique=False)
+    op.create_table('datasets',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('uid', sa.UUID(), nullable=False),
+    sa.Column('basin_uid', sa.UUID(), nullable=False),
+    sa.Column('name', sa.String(length=255), nullable=False),
+    sa.Column('et_source_type', sa.String(length=20), nullable=False),
+    sa.Column('input_resolution', sa.String(length=20), nullable=False),
+    sa.Column('normalization_mode', sa.String(length=20), nullable=False),
+    sa.Column('normalized_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('start_date', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('end_date', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('status', sa.String(length=50), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_by', sa.UUID(), nullable=True),
+    sa.Column('updated_by', sa.UUID(), nullable=True),
+    sa.Column('deleted_by', sa.UUID(), nullable=True),
+    sa.ForeignKeyConstraint(['basin_uid'], ['basins.uid'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('uid')
+    )
+    op.create_index(op.f('ix_datasets_basin_uid'), 'datasets', ['basin_uid'], unique=False)
+    op.create_index(op.f('ix_datasets_created_by'), 'datasets', ['created_by'], unique=False)
+    op.create_index(op.f('ix_datasets_deleted_by'), 'datasets', ['deleted_by'], unique=False)
+    op.create_index(op.f('ix_datasets_updated_by'), 'datasets', ['updated_by'], unique=False)
     op.create_table('projects',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('uid', sa.UUID(), nullable=False),
+    sa.Column('parent_project_uid', sa.UUID(), nullable=True),
     sa.Column('basin_uid', sa.UUID(), nullable=False),
     sa.Column('name', sa.String(length=255), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
@@ -203,6 +233,7 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['basin_uid'], ['basins.uid'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['parent_project_uid'], ['projects.uid'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('uid')
@@ -210,6 +241,7 @@ def upgrade() -> None:
     op.create_index(op.f('ix_projects_basin_uid'), 'projects', ['basin_uid'], unique=False)
     op.create_index(op.f('ix_projects_created_by'), 'projects', ['created_by'], unique=False)
     op.create_index(op.f('ix_projects_deleted_by'), 'projects', ['deleted_by'], unique=False)
+    op.create_index(op.f('ix_projects_parent_project_uid'), 'projects', ['parent_project_uid'], unique=False)
     op.create_index(op.f('ix_projects_updated_by'), 'projects', ['updated_by'], unique=False)
     op.create_table('calibrations',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -235,107 +267,6 @@ def upgrade() -> None:
     op.create_index(op.f('ix_calibrations_deleted_by'), 'calibrations', ['deleted_by'], unique=False)
     op.create_index(op.f('ix_calibrations_project_uid'), 'calibrations', ['project_uid'], unique=False)
     op.create_index(op.f('ix_calibrations_updated_by'), 'calibrations', ['updated_by'], unique=False)
-    op.create_table('datasets',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
-    sa.Column('project_uid', sa.UUID(), nullable=False),
-    sa.Column('basin_uid', sa.UUID(), nullable=False),
-    sa.Column('name', sa.String(length=255), nullable=False),
-    sa.Column('et_source_type', sa.String(length=20), nullable=False),
-    sa.Column('input_resolution', sa.String(length=20), nullable=False),
-    sa.Column('normalization_mode', sa.String(length=20), nullable=False),
-    sa.Column('normalized_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('start_date', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('end_date', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('status', sa.String(length=50), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_by', sa.UUID(), nullable=True),
-    sa.Column('updated_by', sa.UUID(), nullable=True),
-    sa.Column('deleted_by', sa.UUID(), nullable=True),
-    sa.ForeignKeyConstraint(['basin_uid'], ['basins.uid'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
-    )
-    op.create_index(op.f('ix_datasets_basin_uid'), 'datasets', ['basin_uid'], unique=False)
-    op.create_index(op.f('ix_datasets_created_by'), 'datasets', ['created_by'], unique=False)
-    op.create_index(op.f('ix_datasets_deleted_by'), 'datasets', ['deleted_by'], unique=False)
-    op.create_index(op.f('ix_datasets_project_uid'), 'datasets', ['project_uid'], unique=False)
-    op.create_index(op.f('ix_datasets_updated_by'), 'datasets', ['updated_by'], unique=False)
-    op.create_table('project_basin_parameters',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
-    sa.Column('project_uid', sa.UUID(), nullable=False),
-    sa.Column('infiltration_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('runoff_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('soil_moisture_capacity_mm', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('baseflow_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('exposed_surface_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('basin_default_parameters', sa.JSON(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_by', sa.UUID(), nullable=True),
-    sa.Column('updated_by', sa.UUID(), nullable=True),
-    sa.Column('deleted_by', sa.UUID(), nullable=True),
-    sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
-    )
-    op.create_index(op.f('ix_project_basin_parameters_created_by'), 'project_basin_parameters', ['created_by'], unique=False)
-    op.create_index(op.f('ix_project_basin_parameters_deleted_by'), 'project_basin_parameters', ['deleted_by'], unique=False)
-    op.create_index(op.f('ix_project_basin_parameters_project_uid'), 'project_basin_parameters', ['project_uid'], unique=False)
-    op.create_index(op.f('ix_project_basin_parameters_updated_by'), 'project_basin_parameters', ['updated_by'], unique=False)
-    op.create_table('project_method_parameters',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
-    sa.Column('project_uid', sa.UUID(), nullable=False),
-    sa.Column('method_name', sa.String(length=30), nullable=False),
-    sa.Column('parameter_key', sa.String(length=50), nullable=False),
-    sa.Column('parameter_value', sa.Numeric(precision=10, scale=4), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_by', sa.UUID(), nullable=True),
-    sa.Column('updated_by', sa.UUID(), nullable=True),
-    sa.Column('deleted_by', sa.UUID(), nullable=True),
-    sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
-    )
-    op.create_index(op.f('ix_project_method_parameters_created_by'), 'project_method_parameters', ['created_by'], unique=False)
-    op.create_index(op.f('ix_project_method_parameters_deleted_by'), 'project_method_parameters', ['deleted_by'], unique=False)
-    op.create_index(op.f('ix_project_method_parameters_project_uid'), 'project_method_parameters', ['project_uid'], unique=False)
-    op.create_index(op.f('ix_project_method_parameters_updated_by'), 'project_method_parameters', ['updated_by'], unique=False)
-    op.create_table('simulation_parameters',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
-    sa.Column('project_uid', sa.UUID(), nullable=False),
-    sa.Column('infiltration_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('soil_moisture_capacity_mm', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('baseflow_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('exposed_surface_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('runoff_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('initial_soil_moisture', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('initial_groundwater_storage', sa.Numeric(precision=10, scale=2), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
-    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
-    )
-    op.create_index(op.f('ix_simulation_parameters_project_uid'), 'simulation_parameters', ['project_uid'], unique=False)
     op.create_table('dataset_penman_results',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('uid', sa.UUID(), nullable=False),
@@ -448,6 +379,96 @@ def upgrade() -> None:
     )
     op.create_index('idx_dataset_date', 'normalized_time_series', ['dataset_uid', 'date'], unique=False)
     op.create_index(op.f('ix_normalized_time_series_dataset_uid'), 'normalized_time_series', ['dataset_uid'], unique=False)
+    op.create_table('project_basin_parameters',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('uid', sa.UUID(), nullable=False),
+    sa.Column('project_uid', sa.UUID(), nullable=False),
+    sa.Column('infiltration_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('runoff_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('soil_moisture_capacity_mm', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('baseflow_factor', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('exposed_surface_factor', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('basin_default_parameters', sa.JSON(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_by', sa.UUID(), nullable=True),
+    sa.Column('updated_by', sa.UUID(), nullable=True),
+    sa.Column('deleted_by', sa.UUID(), nullable=True),
+    sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('uid')
+    )
+    op.create_index(op.f('ix_project_basin_parameters_created_by'), 'project_basin_parameters', ['created_by'], unique=False)
+    op.create_index(op.f('ix_project_basin_parameters_deleted_by'), 'project_basin_parameters', ['deleted_by'], unique=False)
+    op.create_index(op.f('ix_project_basin_parameters_project_uid'), 'project_basin_parameters', ['project_uid'], unique=False)
+    op.create_index(op.f('ix_project_basin_parameters_updated_by'), 'project_basin_parameters', ['updated_by'], unique=False)
+    op.create_table('project_method_parameters',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('uid', sa.UUID(), nullable=False),
+    sa.Column('project_uid', sa.UUID(), nullable=False),
+    sa.Column('method_name', sa.String(length=30), nullable=False),
+    sa.Column('parameter_key', sa.String(length=50), nullable=False),
+    sa.Column('parameter_value', sa.Numeric(precision=10, scale=4), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('created_by', sa.UUID(), nullable=True),
+    sa.Column('updated_by', sa.UUID(), nullable=True),
+    sa.Column('deleted_by', sa.UUID(), nullable=True),
+    sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('uid')
+    )
+    op.create_index(op.f('ix_project_method_parameters_created_by'), 'project_method_parameters', ['created_by'], unique=False)
+    op.create_index(op.f('ix_project_method_parameters_deleted_by'), 'project_method_parameters', ['deleted_by'], unique=False)
+    op.create_index(op.f('ix_project_method_parameters_project_uid'), 'project_method_parameters', ['project_uid'], unique=False)
+    op.create_index(op.f('ix_project_method_parameters_updated_by'), 'project_method_parameters', ['updated_by'], unique=False)
+    op.create_table('simulation_parameters',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('uid', sa.UUID(), nullable=False),
+    sa.Column('project_uid', sa.UUID(), nullable=False),
+    sa.Column('infiltration_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('soil_moisture_capacity_mm', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('baseflow_factor', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('exposed_surface_factor', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('runoff_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('initial_soil_moisture', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('initial_groundwater_storage', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('uid')
+    )
+    op.create_index(op.f('ix_simulation_parameters_project_uid'), 'simulation_parameters', ['project_uid'], unique=False)
+    op.create_table('dataset_time_series_input_histories',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('uid', sa.UUID(), nullable=False),
+    sa.Column('dataset_uid', sa.UUID(), nullable=False),
+    sa.Column('timeseries_uid', sa.UUID(), nullable=False),
+    sa.Column('input_type', sa.String(length=50), nullable=False),
+    sa.Column('input_source', sa.String(length=50), nullable=False),
+    sa.Column('source_file', sa.String(length=255), nullable=True),
+    sa.Column('notes', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('inputted_by', sa.UUID(), nullable=True),
+    sa.Column('is_active', sa.Boolean(), nullable=False),
+    sa.ForeignKeyConstraint(['dataset_uid'], ['datasets.uid'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['inputted_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['timeseries_uid'], ['dataset_time_series.uid'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('uid')
+    )
+    op.create_index(op.f('ix_dataset_time_series_input_histories_dataset_uid'), 'dataset_time_series_input_histories', ['dataset_uid'], unique=False)
+    op.create_index(op.f('ix_dataset_time_series_input_histories_inputted_by'), 'dataset_time_series_input_histories', ['inputted_by'], unique=False)
+    op.create_index(op.f('ix_dataset_time_series_input_histories_timeseries_uid'), 'dataset_time_series_input_histories', ['timeseries_uid'], unique=False)
     op.create_table('simulations',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('uid', sa.UUID(), nullable=False),
@@ -473,27 +494,6 @@ def upgrade() -> None:
     op.create_index(op.f('ix_simulations_calibration_uid'), 'simulations', ['calibration_uid'], unique=False)
     op.create_index(op.f('ix_simulations_dataset_uid'), 'simulations', ['dataset_uid'], unique=False)
     op.create_index(op.f('ix_simulations_project_uid'), 'simulations', ['project_uid'], unique=False)
-    op.create_table('dataset_time_series_input_histories',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('uid', sa.UUID(), nullable=False),
-    sa.Column('dataset_uid', sa.UUID(), nullable=False),
-    sa.Column('timeseries_uid', sa.UUID(), nullable=False),
-    sa.Column('input_type', sa.String(length=50), nullable=False),
-    sa.Column('input_source', sa.String(length=50), nullable=False),
-    sa.Column('source_file', sa.String(length=255), nullable=True),
-    sa.Column('notes', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('inputted_by', sa.UUID(), nullable=True),
-    sa.Column('is_active', sa.Boolean(), nullable=False),
-    sa.ForeignKeyConstraint(['dataset_uid'], ['datasets.uid'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['inputted_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['timeseries_uid'], ['dataset_time_series.uid'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('uid')
-    )
-    op.create_index(op.f('ix_dataset_time_series_input_histories_dataset_uid'), 'dataset_time_series_input_histories', ['dataset_uid'], unique=False)
-    op.create_index(op.f('ix_dataset_time_series_input_histories_inputted_by'), 'dataset_time_series_input_histories', ['inputted_by'], unique=False)
-    op.create_index(op.f('ix_dataset_time_series_input_histories_timeseries_uid'), 'dataset_time_series_input_histories', ['timeseries_uid'], unique=False)
     op.create_table('simulation_metrics',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('uid', sa.UUID(), nullable=False),
@@ -622,14 +622,26 @@ def downgrade() -> None:
     op.drop_table('simulation_results')
     op.drop_index(op.f('ix_simulation_metrics_simulation_uid'), table_name='simulation_metrics')
     op.drop_table('simulation_metrics')
-    op.drop_index(op.f('ix_dataset_time_series_input_histories_timeseries_uid'), table_name='dataset_time_series_input_histories')
-    op.drop_index(op.f('ix_dataset_time_series_input_histories_inputted_by'), table_name='dataset_time_series_input_histories')
-    op.drop_index(op.f('ix_dataset_time_series_input_histories_dataset_uid'), table_name='dataset_time_series_input_histories')
-    op.drop_table('dataset_time_series_input_histories')
     op.drop_index(op.f('ix_simulations_project_uid'), table_name='simulations')
     op.drop_index(op.f('ix_simulations_dataset_uid'), table_name='simulations')
     op.drop_index(op.f('ix_simulations_calibration_uid'), table_name='simulations')
     op.drop_table('simulations')
+    op.drop_index(op.f('ix_dataset_time_series_input_histories_timeseries_uid'), table_name='dataset_time_series_input_histories')
+    op.drop_index(op.f('ix_dataset_time_series_input_histories_inputted_by'), table_name='dataset_time_series_input_histories')
+    op.drop_index(op.f('ix_dataset_time_series_input_histories_dataset_uid'), table_name='dataset_time_series_input_histories')
+    op.drop_table('dataset_time_series_input_histories')
+    op.drop_index(op.f('ix_simulation_parameters_project_uid'), table_name='simulation_parameters')
+    op.drop_table('simulation_parameters')
+    op.drop_index(op.f('ix_project_method_parameters_updated_by'), table_name='project_method_parameters')
+    op.drop_index(op.f('ix_project_method_parameters_project_uid'), table_name='project_method_parameters')
+    op.drop_index(op.f('ix_project_method_parameters_deleted_by'), table_name='project_method_parameters')
+    op.drop_index(op.f('ix_project_method_parameters_created_by'), table_name='project_method_parameters')
+    op.drop_table('project_method_parameters')
+    op.drop_index(op.f('ix_project_basin_parameters_updated_by'), table_name='project_basin_parameters')
+    op.drop_index(op.f('ix_project_basin_parameters_project_uid'), table_name='project_basin_parameters')
+    op.drop_index(op.f('ix_project_basin_parameters_deleted_by'), table_name='project_basin_parameters')
+    op.drop_index(op.f('ix_project_basin_parameters_created_by'), table_name='project_basin_parameters')
+    op.drop_table('project_basin_parameters')
     op.drop_index(op.f('ix_normalized_time_series_dataset_uid'), table_name='normalized_time_series')
     op.drop_index('idx_dataset_date', table_name='normalized_time_series')
     op.drop_table('normalized_time_series')
@@ -643,34 +655,22 @@ def downgrade() -> None:
     op.drop_table('dataset_project_relations')
     op.drop_index(op.f('ix_dataset_penman_results_dataset_uid'), table_name='dataset_penman_results')
     op.drop_table('dataset_penman_results')
-    op.drop_index(op.f('ix_simulation_parameters_project_uid'), table_name='simulation_parameters')
-    op.drop_table('simulation_parameters')
-    op.drop_index(op.f('ix_project_method_parameters_updated_by'), table_name='project_method_parameters')
-    op.drop_index(op.f('ix_project_method_parameters_project_uid'), table_name='project_method_parameters')
-    op.drop_index(op.f('ix_project_method_parameters_deleted_by'), table_name='project_method_parameters')
-    op.drop_index(op.f('ix_project_method_parameters_created_by'), table_name='project_method_parameters')
-    op.drop_table('project_method_parameters')
-    op.drop_index(op.f('ix_project_basin_parameters_updated_by'), table_name='project_basin_parameters')
-    op.drop_index(op.f('ix_project_basin_parameters_project_uid'), table_name='project_basin_parameters')
-    op.drop_index(op.f('ix_project_basin_parameters_deleted_by'), table_name='project_basin_parameters')
-    op.drop_index(op.f('ix_project_basin_parameters_created_by'), table_name='project_basin_parameters')
-    op.drop_table('project_basin_parameters')
-    op.drop_index(op.f('ix_datasets_updated_by'), table_name='datasets')
-    op.drop_index(op.f('ix_datasets_project_uid'), table_name='datasets')
-    op.drop_index(op.f('ix_datasets_deleted_by'), table_name='datasets')
-    op.drop_index(op.f('ix_datasets_created_by'), table_name='datasets')
-    op.drop_index(op.f('ix_datasets_basin_uid'), table_name='datasets')
-    op.drop_table('datasets')
     op.drop_index(op.f('ix_calibrations_updated_by'), table_name='calibrations')
     op.drop_index(op.f('ix_calibrations_project_uid'), table_name='calibrations')
     op.drop_index(op.f('ix_calibrations_deleted_by'), table_name='calibrations')
     op.drop_index(op.f('ix_calibrations_created_by'), table_name='calibrations')
     op.drop_table('calibrations')
     op.drop_index(op.f('ix_projects_updated_by'), table_name='projects')
+    op.drop_index(op.f('ix_projects_parent_project_uid'), table_name='projects')
     op.drop_index(op.f('ix_projects_deleted_by'), table_name='projects')
     op.drop_index(op.f('ix_projects_created_by'), table_name='projects')
     op.drop_index(op.f('ix_projects_basin_uid'), table_name='projects')
     op.drop_table('projects')
+    op.drop_index(op.f('ix_datasets_updated_by'), table_name='datasets')
+    op.drop_index(op.f('ix_datasets_deleted_by'), table_name='datasets')
+    op.drop_index(op.f('ix_datasets_created_by'), table_name='datasets')
+    op.drop_index(op.f('ix_datasets_basin_uid'), table_name='datasets')
+    op.drop_table('datasets')
     op.drop_index('idx_basin_soil_type', table_name='basin_soil_type_relations')
     op.drop_table('basin_soil_type_relations')
     op.drop_index(op.f('ix_basin_polygons_updated_by'), table_name='basin_polygons')

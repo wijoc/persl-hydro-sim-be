@@ -50,37 +50,37 @@ async def seed_basins() -> None:
                     ],
                     "soilTypes": [
                         {
-                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                            "soilTypeName": "Clay",
                             "percentage": 0.40
                         },
                         {
-                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b563ea5361",
+                            "soilTypeName": "Sand",
                             "percentage": 0.30
                         },
                         {
-                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b6d3813b8c",
+                            "soilTypeName": "Silt",
                             "percentage": 0.20
                         },
                         {
-                            "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b7d7b21591",
+                            "soilTypeName": "Loam",
                             "percentage": 0.10
                         }
                     ],
                     "landUsages": [
                         {
-                            "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                            "landUsageName": "Urban",
                             "percentage": 0.30
                         },
                         {
-                            "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                            "landUsageName": "Plantation",
                             "percentage": 0.35
                         },
                         {
-                            "landUsageUid": "019f02f1-15f6-7146-887f-f7fd723f4e9e",
+                            "landUsageName": "Forest",
                             "percentage": 0.20
                         },
                         {
-                            "landUsageUid": "019f02f1-15f6-7146-887f-f7ff8c75b6f5",
+                            "landUsageName": "Secondary Forest",
                             "percentage": 0.15
                         }
                     ],
@@ -125,37 +125,37 @@ async def seed_basins() -> None:
                     ],
                     "soilTypes": [
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b9e3c425d9",
+                        "soilTypeName": "Peat",
                         "percentage": 0.35
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03bafc2f2fca",
+                        "soilTypeName": "Alluvial",
                         "percentage": 0.25
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b0b9ce81b0",
+                        "soilTypeName": "Laterite",
                         "percentage": 0.25
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                        "soilTypeName": "Clay",
                         "percentage": 0.15
                     }
                     ],
                     "landUsages": [
                     {
-                        "landUsageUid": "019f02f1-15f6-7146-887f-f7fd723f4e9e",
+                        "landUsageName": "Forest",
                         "percentage": 0.50
                     },
                     {
-                        "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                        "landUsageName": "Plantation",
                         "percentage": 0.25
                     },
                     {
-                        "landUsageUid": "019f02f1-15f6-7146-887f-f800e42edecb",
+                        "landUsageName": "Water Body",
                         "percentage": 0.15
                     },
                     {
-                        "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                        "landUsageName": "Urban",
                         "percentage": 0.10
                     }
                     ],
@@ -200,37 +200,37 @@ async def seed_basins() -> None:
                     ],
                     "soilTypes": [
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03bafc2f2fca",
+                        "soilTypeName": "Alluvial",
                         "percentage": 0.45
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b6d3813b8c",
+                        "soilTypeName": "Silt",
                         "percentage": 0.25
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                        "soilTypeName": "Clay",
                         "percentage": 0.20
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b563ea5361",
+                        "soilTypeName": "Sand",
                         "percentage": 0.10
                     }
                     ],
                     "landUsages": [
                     {
-                        "landUsageUid": "019f02f1-15f6-7146-887f-f7fe28ca3b8e",
+                        "landUsageName": "Rice Fields",
                         "percentage": 0.55
                     },
                     {
-                        "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                        "landUsageName": "Plantation",
                         "percentage": 0.20
                     },
                     {
-                        "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                        "landUsageName": "Urban",
                         "percentage": 0.15
                     },
                     {
-                        "landUsageUid": "019f02f1-15f6-7146-887f-f800e42edecb",
+                        "landUsageName": "Water Body",
                         "percentage": 0.10
                     }
                     ],
@@ -275,37 +275,37 @@ async def seed_basins() -> None:
                     ],
                     "soilTypes": [
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b9e3c425d9",
+                        "soilTypeName": "Peat",
                         "percentage": 0.40
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03bafc2f2fca",
+                        "soilTypeName": "Alluvial",
                         "percentage": 0.30
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b0b9ce81b0",
+                        "soilTypeName": "Laterite",
                         "percentage": 0.20
                     },
                     {
-                        "soilTypeUid": "019f02f0-ff81-7485-bd5d-03b4c7573409",
+                        "soilTypeName": "Clay",
                         "percentage": 0.10
                     }
                     ],
                     "landUsages": [
                     {
-                        "landUsageUid": "019f02f1-15f6-7146-887f-f7fd723f4e9e",
+                        "landUsageName": "Forest",
                         "percentage": 0.65
                     },
                     {
-                        "landUsageUid": "019f02f1-15f6-7146-887f-f800e42edecb",
+                        "landUsageName": "Water Body",
                         "percentage": 0.15
                     },
                     {
-                        "landUsageUid": "019f02f1-15f5-703b-bdf2-2eed1b6fae05",
+                        "landUsageName": "Plantation",
                         "percentage": 0.15
                     },
                     {
-                        "landUsageUid": "019f02f1-15ef-722d-a20f-191f5a21486c",
+                        "landUsageName": "Urban",
                         "percentage": 0.05
                     }
                     ],
@@ -326,6 +326,9 @@ async def seed_basins() -> None:
             if len(db_land_usages) < 1 or len(db_soil_types) < 1:
                 print("Error: Not enough land usages or soil types found. Please run their seeders first.")
                 return
+
+            lu_lookup = {lu.name: lu.uid for lu in db_land_usages}
+            st_lookup = {st.name: st.uid for st in db_soil_types}
 
             basins = []
             polygons = []
@@ -369,19 +372,25 @@ async def seed_basins() -> None:
                     baseflow_factor=Decimal(str(params["baseflowFactor"]))
                 ))
 
-                for idx, lu in enumerate(item["landUsages"]):
-                    db_lu = db_land_usages[idx % len(db_land_usages)]
+                for lu in item["landUsages"]:
+                    lu_uid = lu_lookup.get(lu["landUsageName"])
+                    if not lu_uid:
+                        print(f"Error: Land usage '{lu['landUsageName']}' not found in database.")
+                        return
                     land_usages.append(BasinLandUsageRelation(
                         basin_uid=basin_uid,
-                        land_usage_uid=db_lu.uid,
+                        land_usage_uid=lu_uid,
                         percentage=Decimal(str(lu["percentage"]))
                     ))
 
-                for idx, st in enumerate(item["soilTypes"]):
-                    db_st = db_soil_types[idx % len(db_soil_types)]
+                for st in item["soilTypes"]:
+                    st_uid = st_lookup.get(st["soilTypeName"])
+                    if not st_uid:
+                        print(f"Error: Soil type '{st['soilTypeName']}' not found in database.")
+                        return
                     soil_types.append(BasinSoilTypeRelation(
                         basin_uid=basin_uid,
-                        soil_type_uid=db_st.uid,
+                        soil_type_uid=st_uid,
                         percentage=Decimal(str(st["percentage"]))
                     ))
 

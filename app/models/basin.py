@@ -28,7 +28,7 @@ class Basin(Base):
     area_in_m2: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     avg_elevation_in_m: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     slope_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
-    status: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(50), nullable=False) # value : draft, active, inactive
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=True)
