@@ -23,15 +23,15 @@ async def seed_datasets() -> None:
 
             datasets = [
                 Dataset(
-                    uid=uuid.uuid7(),
-                    basin_uid=basin.uid,
-                    name="Citarum Real Climatology Data 2020",
-                    et_source_type="manual",
-                    input_resolution="daily",
-                    normalization_mode="automatic",
-                    start_date=datetime(2020, 1, 1, tzinfo=timezone.utc),
-                    end_date=datetime(2020, 12, 31, tzinfo=timezone.utc),
-                    status="valid"
+                    uid = uuid.uuid7(),
+                    basin_uid = basin.uid,
+                    name = "Citarum Real Climatology Data 2020",
+                    et_source_type = "manual",
+                    input_resolution = "daily",
+                    normalization_mode = "automatic",
+                    start_date = datetime(2020, 1, 1, tzinfo = timezone.utc),
+                    end_date = datetime(2020, 12, 31, tzinfo = timezone.utc),
+                    status = "valid"
                 )
             ]
 

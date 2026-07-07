@@ -24,6 +24,22 @@ _messages: dict[str, dict[str, str]] = {
         "basins.deleted":        "Basin deleted successfully.",
         "basins.not_found":      "Basin not found.",
 
+        # Projects
+        "projects.list_success":   "Projects retrieved successfully.",
+        "projects.detail_success": "Project details retrieved successfully.",
+        "projects.created":        "Project created successfully.",
+        "projects.updated":        "Project updated successfully.",
+        "projects.deleted":        "Project deleted successfully.",
+        "projects.not_found":      "Project not found.",
+
+        # Datasets
+        "datasets.list_success":   "Datasets retrieved successfully.",
+        "datasets.detail_success": "Dataset details retrieved successfully.",
+        "datasets.created":        "Dataset created successfully.",
+        "datasets.updated":        "Dataset updated successfully.",
+        "datasets.deleted":        "Dataset deleted successfully.",
+        "datasets.not_found":      "Dataset not found.",
+
         # Generic / shared
         "general.success":       "Operation completed successfully.",
         "general.not_found":     "The requested resource was not found.",
@@ -41,6 +57,22 @@ _messages: dict[str, dict[str, str]] = {
         "basins.updated":        "Basin berhasil diperbarui.",
         "basins.deleted":        "Basin berhasil dihapus.",
         "basins.not_found":      "Basin tidak ditemukan.",
+
+        # Projects
+        "projects.list_success":   "Project berhasil diambil.",
+        "projects.detail_success": "Detail project berhasil diambil.",
+        "projects.created":        "Project berhasil dibuat.",
+        "projects.updated":        "Project berhasil diperbarui.",
+        "projects.deleted":        "Project berhasil dihapus.",
+        "projects.not_found":      "Project tidak ditemukan.",
+
+        # Datasets
+        "datasets.list_success":   "Dataset berhasil diambil.",
+        "datasets.detail_success": "Detail dataset berhasil diambil.",
+        "datasets.created":        "Dataset berhasil dibuat.",
+        "datasets.updated":        "Dataset berhasil diperbarui.",
+        "datasets.deleted":        "Dataset berhasil dihapus.",
+        "datasets.not_found":      "Dataset tidak ditemukan.",
 
         # Generic / shared
         "general.success":       "Operasi berhasil diselesaikan.",

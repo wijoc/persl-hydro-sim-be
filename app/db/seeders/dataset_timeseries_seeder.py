@@ -76,35 +76,35 @@ async def seed_dataset_timeseries() -> None:
                 discharge = round(random.uniform(5.0, 15.0) + (rainfall * random.uniform(0.5, 1.5)), 2)
 
                 ts = DatasetTimeSeries(
-                    uid=uuid.uuid7(),
-                    dataset_uid=dataset.uid,
-                    date=current_date,
-                    periode_index=periode_index,
-                    rainy_days=rainy_days,
-                    rainfall_in_mm=Decimal(str(rainfall)),
-                    evapotranspiration_in_mm=Decimal(str(et)),
-                    temperature_min=Decimal(str(t_min)),
-                    temperature_max=Decimal(str(t_max)),
-                    temperature_avg=Decimal(str(t_avg)),
-                    humidity_percentage_min=Decimal(str(h_min)),
-                    humidity_percentage_max=Decimal(str(h_max)),
-                    humidity_percentage_avg=Decimal(str(h_avg)),
-                    wind_speed_min=Decimal(str(w_min)),
-                    wind_speed_max=Decimal(str(w_max)),
-                    wind_speed_avg=Decimal(str(w_avg)),
-                    pressure_min=Decimal(str(p_min)),
-                    pressure_max=Decimal(str(p_max)),
-                    pressure_avg=Decimal(str(p_avg)),
-                    solar_radiation_min=Decimal(str(sr_min)),
-                    solar_radiation_max=Decimal(str(sr_max)),
-                    solar_radiation_avg=Decimal(str(sr_avg)),
-                    observed_discharge_q=Decimal(str(discharge)),
-                    status="valid",
-                    validated_at=datetime.now(timezone.utc)
+                    uid = uuid.uuid7(),
+                    dataset_uid = dataset.uid,
+                    date = current_date,
+                    periode_index = periode_index,
+                    rainy_days = rainy_days,
+                    rainfall_in_mm = Decimal(str(rainfall)),
+                    evapotranspiration_in_mm = Decimal(str(et)),
+                    temperature_min = Decimal(str(t_min)),
+                    temperature_max = Decimal(str(t_max)),
+                    temperature_avg = Decimal(str(t_avg)),
+                    humidity_percentage_min = Decimal(str(h_min)),
+                    humidity_percentage_max = Decimal(str(h_max)),
+                    humidity_percentage_avg = Decimal(str(h_avg)),
+                    wind_speed_min = Decimal(str(w_min)),
+                    wind_speed_max = Decimal(str(w_max)),
+                    wind_speed_avg = Decimal(str(w_avg)),
+                    pressure_min = Decimal(str(p_min)),
+                    pressure_max = Decimal(str(p_max)),
+                    pressure_avg = Decimal(str(p_avg)),
+                    solar_radiation_min = Decimal(str(sr_min)),
+                    solar_radiation_max = Decimal(str(sr_max)),
+                    solar_radiation_avg = Decimal(str(sr_avg)),
+                    observed_discharge_q = Decimal(str(discharge)),
+                    status = "valid",
+                    validated_at = datetime.now(timezone.utc)
                 )
                 timeseries.append(ts)
                 
-                current_date += timedelta(days=1)
+                current_date += timedelta(days = 1)
                 periode_index += 1
 
             # Batch insert to avoid huge single transaction if it was longer

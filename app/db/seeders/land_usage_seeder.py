@@ -16,32 +16,32 @@ async def seed_land_usages() -> None:
         if land_usage_count == 0:
             land_usages = [
                 BasinLandUsage(
-                    uid=uuid.uuid7(),
-                    name="Urban"
+                    uid = uuid.uuid7(),
+                    name = "Urban"
                 ),
                 BasinLandUsage(
-                    uid=uuid.uuid7(),
-                    name="Plantation"
+                    uid = uuid.uuid7(),
+                    name = "Plantation"
                 ),
                 BasinLandUsage(
-                    uid=uuid.uuid7(),
-                    name="Forest"
+                    uid = uuid.uuid7(),
+                    name = "Forest"
                 ),
                 BasinLandUsage(
-                    uid=uuid.uuid7(),
-                    name="Rice Fields"
+                    uid = uuid.uuid7(),
+                    name = "Rice Fields"
                 ),
                 BasinLandUsage(
-                    uid=uuid.uuid7(),
-                    name="Secondary Forest"
+                    uid = uuid.uuid7(),
+                    name = "Secondary Forest"
                 ),
                 BasinLandUsage(
-                    uid=uuid.uuid7(),
-                    name="Water Body"
+                    uid = uuid.uuid7(),
+                    name = "Water Body"
                 ),
                 BasinLandUsage(
-                    uid=uuid.uuid7(),
-                    name="Open"
+                    uid = uuid.uuid7(),
+                    name = "Open"
                 ),
             ]
 

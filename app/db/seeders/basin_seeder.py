@@ -339,37 +339,37 @@ async def seed_basins() -> None:
             for item in basins_data:
                 basin_uid = uuid.uuid7()
                 basin = Basin(
-                    uid=basin_uid,
-                    name=item["name"],
-                    description=item["description"],
-                    country=item["country"],
-                    region=item["region"],
-                    river_name=item["riverName"],
-                    river_length=Decimal(str(item["riverLength"])),
-                    center_latitude=Decimal(str(item["centerLatitude"])),
-                    center_longitude=Decimal(str(item["centerLongitude"])),
-                    area_in_m2=Decimal(str(item["area"])),
-                    avg_elevation_in_m=Decimal(str(item["avgElevation"])),
-                    slope_percentage=Decimal(str(item["slopePercent"])),
-                    status=item["status"]
+                    uid = basin_uid,
+                    name = item["name"],
+                    description = item["description"],
+                    country = item["country"],
+                    region = item["region"],
+                    river_name = item["riverName"],
+                    river_length = Decimal(str(item["riverLength"])),
+                    center_latitude = Decimal(str(item["centerLatitude"])),
+                    center_longitude = Decimal(str(item["centerLongitude"])),
+                    area_in_m2 = Decimal(str(item["area"])),
+                    avg_elevation_in_m = Decimal(str(item["avgElevation"])),
+                    slope_percentage = Decimal(str(item["slopePercent"])),
+                    status = item["status"]
                 )
                 basins.append(basin)
 
                 polygons.append(BasinPolygon(
-                    uid=uuid.uuid7(),
-                    basin_uid=basin_uid,
-                    polygon_geojson=[[p["longitude"], p["latitude"]] for p in item["polygons"]]
+                    uid = uuid.uuid7(),
+                    basin_uid = basin_uid,
+                    polygon_geojson = [[p["longitude"], p["latitude"]] for p in item["polygons"]]
                 ))
 
                 params = item["baseParameters"]
                 parameters.append(BasinParameters(
-                    uid=uuid.uuid7(),
-                    basin_uid=basin_uid,
-                    soil_moisture_capacity_in_mm=Decimal(str(params["soilMoistureCapacity"])),
-                    infiltration_coefficient=Decimal(str(params["infiltrationCoefficient"])),
-                    exposed_surface_factor=Decimal(str(params["exposedSurfaceFactor"])),
-                    runoff_coefficient=Decimal(str(params["runoffCoefficient"])),
-                    baseflow_factor=Decimal(str(params["baseflowFactor"]))
+                    uid = uuid.uuid7(),
+                    basin_uid = basin_uid,
+                    soil_moisture_capacity_in_mm = Decimal(str(params["soilMoistureCapacity"])),
+                    infiltration_coefficient = Decimal(str(params["infiltrationCoefficient"])),
+                    exposed_surface_factor = Decimal(str(params["exposedSurfaceFactor"])),
+                    runoff_coefficient = Decimal(str(params["runoffCoefficient"])),
+                    baseflow_factor = Decimal(str(params["baseflowFactor"]))
                 ))
 
                 for lu in item["landUsages"]:
@@ -378,9 +378,9 @@ async def seed_basins() -> None:
                         print(f"Error: Land usage '{lu['landUsageName']}' not found in database.")
                         return
                     land_usages.append(BasinLandUsageRelation(
-                        basin_uid=basin_uid,
-                        land_usage_uid=lu_uid,
-                        percentage=Decimal(str(lu["percentage"]))
+                        basin_uid = basin_uid,
+                        land_usage_uid = lu_uid,
+                        percentage = Decimal(str(lu["percentage"]))
                     ))
 
                 for st in item["soilTypes"]:
@@ -389,9 +389,9 @@ async def seed_basins() -> None:
                         print(f"Error: Soil type '{st['soilTypeName']}' not found in database.")
                         return
                     soil_types.append(BasinSoilTypeRelation(
-                        basin_uid=basin_uid,
-                        soil_type_uid=st_uid,
-                        percentage=Decimal(str(st["percentage"]))
+                        basin_uid = basin_uid,
+                        soil_type_uid = st_uid,
+                        percentage = Decimal(str(st["percentage"]))
                     ))
 
             session.add_all(basins)

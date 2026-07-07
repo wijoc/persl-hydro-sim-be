@@ -16,36 +16,36 @@ async def seed_soil_types() -> None:
         if soil_type_count == 0:
             soil_types = [
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Clay"
+                    uid = uuid.uuid7(),
+                    name = "Clay"
                 ),
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Sand"
+                    uid = uuid.uuid7(),
+                    name = "Sand"
                 ),
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Silt"
+                    uid = uuid.uuid7(),
+                    name = "Silt"
                 ),
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Loam"
+                    uid = uuid.uuid7(),
+                    name = "Loam"
                 ),
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Peat"
+                    uid = uuid.uuid7(),
+                    name = "Peat"
                 ),
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Chalk"
+                    uid = uuid.uuid7(),
+                    name = "Chalk"
                 ),
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Laterite"
+                    uid = uuid.uuid7(),
+                    name = "Laterite"
                 ),
                 BasinSoilType(
-                    uid=uuid.uuid7(),
-                    name="Alluvial"
+                    uid = uuid.uuid7(),
+                    name = "Alluvial"
                 )
             ]
 

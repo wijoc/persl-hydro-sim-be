@@ -14,6 +14,6 @@ if DATABASE_URL.startswith("postgresql://"):
 # Strip query params that asyncpg doesn't understand (e.g. serverVersion, charset)
 DATABASE_URL = DATABASE_URL.split("?")[0]
 
-engine = create_async_engine(DATABASE_URL, echo=True)
+engine = create_async_engine(DATABASE_URL, echo=True, pool_pre_ping=True)
 
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

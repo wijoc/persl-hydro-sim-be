@@ -60,9 +60,9 @@ async def seed_infiltration_coefficient_matrix() -> None:
                 for land in land_usages:
                     matrices.append(
                         BasinInfiltrationCoefficientMatrix(
-                            soil_type_uid=soil.uid,
-                            land_usage_uid=land.uid,
-                            infiltration_coefficient=get_infiltration_coefficient(land.name, soil.name)
+                            soil_type_uid = soil.uid,
+                            land_usage_uid = land.uid,
+                            infiltration_coefficient = get_infiltration_coefficient(land.name, soil.name)
                         )
                     )
 

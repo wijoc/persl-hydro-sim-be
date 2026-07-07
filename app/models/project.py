@@ -21,8 +21,6 @@ class Project(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     simulation_resolution: Mapped[str] = mapped_column(String(20), nullable=False, default="biweekly") # value : biweekly, monthly
     method: Mapped[List[str]] = mapped_column(JSON, nullable=False)
-    start_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    end_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     is_scenario: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False)
 

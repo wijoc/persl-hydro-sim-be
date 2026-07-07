@@ -10,8 +10,8 @@ T = TypeVar("T")
 
 class ApiResponse(BaseModel, Generic[T]):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel
+        from_attributes = True,
+        alias_generator = to_camel
     )
 
     status: int = 200
@@ -20,7 +20,7 @@ class ApiResponse(BaseModel, Generic[T]):
     data: T
     meta: PaginationResponse | None = None
 
-    @model_serializer(mode='wrap')
+    @model_serializer(mode = 'wrap')
     def serialize_model(self, handler):
         res = handler(self)
         if res.get('meta') is None:
@@ -30,8 +30,8 @@ class ApiResponse(BaseModel, Generic[T]):
 
 class ApiError(BaseModel): 
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel
+        from_attributes = True,
+        alias_generator = to_camel
     )
     
     status: int
@@ -41,8 +41,8 @@ class ApiError(BaseModel):
 
 class ApiNotFound(BaseModel): 
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel
+        from_attributes = True,
+        alias_generator = to_camel
     )
     
     status: int = 404
