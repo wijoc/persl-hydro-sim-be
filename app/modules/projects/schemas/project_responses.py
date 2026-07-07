@@ -133,3 +133,15 @@ class ProjectDetailStructuredResponse(BaseModel):
     date: str | None
     has_child: bool
     child: list[ProjectDetailStructuredResponse]
+
+
+
+class ProjectFilterResponse(BaseModel): 
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name=True, 
+    )
+
+    method: dict[str, str] | None = None
+    resolution: dict[str, str] | None = None

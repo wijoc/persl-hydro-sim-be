@@ -11,8 +11,9 @@ from app.core.message_i18n import message
 from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 
 from app.modules.projects.schemas import *
-from app.modules.projects.schemas.project_requests import ProjectFilter
-from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse
+from app.modules.projects.schemas.project_requests import ProjectFilter, ProjectFilterOptionsRequest
+from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectFilterResponse
+from app.modules.projects.schemas.project_enums import MethodFilter, OutputResolution
 
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.projects.project_service import ProjectService
@@ -21,6 +22,7 @@ router = APIRouter(prefix = "/projects", tags=["Projects"])
 
 def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> ProjectService:
     return ProjectService(repository = ProjectRepository(db))
+
 
 @router.get(
     "/", 
@@ -58,6 +60,50 @@ async def create_project(
         success = True,
         message = message("projects.created"),
         data = project,
+    )
+
+
+@router.get(
+    "/filter",
+    response_model = ApiResponse[ProjectFilterResponse],
+    response_model_exclude_none = True,
+    summary = "Get Project Filter Options",
+    responses = {
+        200: {"description": "Project filter options retrieved successfully"}
+    }
+)
+async def get_project_filter_options(
+    request_query: Annotated[ProjectFilterOptionsRequest, Depends()]
+):
+    method_options = None
+    resolution_options = None
+    
+    req_type = request_query.type.strip() if request_query.type and request_query.type.strip() else "all"
+    if req_type not in ["all", "method", "resolution"]:
+        req_type = "all"
+    
+    if req_type in ["all", "method"]:
+        method_options = {
+            MethodFilter.FJ_MOCK.value: "FJ Mock",
+            MethodFilter.NRECA.value: "NRECA"
+        }
+        
+    if req_type in ["all", "resolution"]:
+        resolution_options = {
+            OutputResolution.BIWEEKLY.value: "Biweekly",
+            OutputResolution.MONTHLY.value: "Monthly"
+        }
+    
+    filter_data = ProjectFilterResponse(
+        method=method_options,
+        resolution=resolution_options
+    )
+    
+    return ApiResponse(
+        status=status.HTTP_200_OK,
+        success=True,
+        message=message("projects.filter_success"),
+        data=filter_data
     )
 
 
