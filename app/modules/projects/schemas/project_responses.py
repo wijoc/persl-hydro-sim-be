@@ -1,0 +1,116 @@
+import uuid
+from decimal import Decimal
+from numbers import Number
+
+from pydantic import BaseModel, Field, ConfigDict
+from pydantic.alias_generators import to_camel
+
+from app.modules.basins.schemas.basin_responses import BasinOptionResponse
+from app.shared.schemas import PaginationResponse, FormattedDatetime
+
+
+class ProjectBasin(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True, 
+        coerce_numbers_to_str = True
+    )
+    
+    uid: uuid.UUID
+    name: str
+    country: str
+    status: str
+
+
+class ProjectParameters(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True, 
+        coerce_numbers_to_str = True
+    )
+
+    infiltration_coefficient: Decimal
+    soil_moisture_capacity: Decimal
+    exposed_surface_factor: Decimal
+    runoff_coefficient: Decimal
+    baseflow_factor: Decimal
+    initial_soil_moisture: Decimal
+    initialGroundwaterStorage: Decimal
+
+
+class ProjectDataset(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True, 
+        coerce_numbers_to_str = True
+    )
+
+    uid: uuid.UUID
+    name: str
+    input_resolution: str
+    start_date: FormattedDatetime
+    end_date: FormattedDatetime
+    
+class ProjectResponse(BaseModel): 
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True, 
+        coerce_numbers_to_str = True
+    )
+
+    uid: uuid.UUID
+    name: str
+    basin: BasinOptionResponse
+    methods: list[str]
+    resolution: str
+    status: str
+    last_simulation_run: FormattedDatetime | None = None
+    next_simulation_schedule: FormattedDatetime | None = None
+
+
+class ProjectOptionResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator = to_camel,
+        populate_by_name=True,
+    )
+
+    uid: uuid.UUID
+    name: str
+
+
+class ProjectListResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator = to_camel,
+        populate_by_name=True, # "True" to allow both alias and regular field name
+    )
+    data: list[ProjectResponse]
+    metadata: PaginationResponse
+
+class ProjectDetailResponse(BaseModel): 
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True, 
+        coerce_numbers_to_str = True
+    )
+
+    uid: uuid.UUID
+    name: str
+    basin: BasinOptionResponse
+    methods: list[str]
+    resolution: str
+    parent_project: ProjectOptionResponse | None = None
+    is_scenario: bool
+    basin: ProjectBasin
+    parameters: ProjectParameters
+    dataset: ProjectDataset | None = None
+    status: str
+    created_at: FormattedDatetime
+    updated_at: FormattedDatetime
+    

@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 
 from app.modules.users.user_router import router as user_router
 from app.modules.basins.basin_router import router as basin_router
+from app.modules.projects.project_router import router as project_router
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.exceptions import (
@@ -22,9 +23,9 @@ async def lifespan(application: FastAPI):
     yield
 
 app = FastAPI(
-    title="Hydro Simulation API",
-    version="0.1.0",
-    lifespan=lifespan,
+    title = "Hydro Simulation API",
+    version = "0.1.0",
+    lifespan = lifespan,
 )
 
 # Register global exception handlers.
@@ -35,9 +36,10 @@ app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Register Routes
-api_router = APIRouter(prefix="/api/v1")
+api_router = APIRouter(prefix = "/api/v1")
 api_router.include_router(user_router)
 api_router.include_router(basin_router)
+api_router.include_router(project_router)
 
 app.include_router(api_router)
 

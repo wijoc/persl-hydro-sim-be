@@ -11,9 +11,9 @@ from pydantic.alias_generators import to_camel
 
 class BasinCenterCoordinate(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True # "True" to allow both alias and regular field name
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True # "True" to allow both alias and regular field name
     )
 
     center_latitude: Decimal
@@ -21,9 +21,9 @@ class BasinCenterCoordinate(BaseModel):
 
 class Coordinate(BaseModel): 
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True # "True" to allow both alias and regular field name
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True # "True" to allow both alias and regular field name
     )
 
     latitude: Decimal
@@ -31,13 +31,13 @@ class Coordinate(BaseModel):
 
 class BasinParameters(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True # "True" to allow both alias and regular field name
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True # "True" to allow both alias and regular field name
     )
 
     soil_moisture_capacity: Decimal = Field(
-        validation_alias=AliasChoices("soil_moisture_capacity_in_mm", "soil_moisture_capacity", "soilMoistureCapacity")
+        validation_alias = AliasChoices("soil_moisture_capacity_in_mm", "soil_moisture_capacity", "soilMoistureCapacity")
     )
     infiltration_coefficient: Decimal
     exposed_surface_factor: Decimal
@@ -46,9 +46,9 @@ class BasinParameters(BaseModel):
 
 class BasinLandUsages(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True # "True" to allow both alias and regular field name
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True # "True" to allow both alias and regular field name
     )
 
     label: str
@@ -56,9 +56,9 @@ class BasinLandUsages(BaseModel):
 
 class BasinSoilTypes(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True # "True" to allow both alias and regular field name
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True # "True" to allow both alias and regular field name
     )
 
     label: str
@@ -73,9 +73,9 @@ class BasinStatus(str, Enum):
 
 class BasinSoilTypeInput(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True,
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
     )
 
     soil_type_uid: uuid.UUID
@@ -84,9 +84,9 @@ class BasinSoilTypeInput(BaseModel):
 
 class BasinLandUsageInput(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True,
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
     )
 
     land_usage_uid: uuid.UUID

@@ -26,7 +26,6 @@ class BasinService:
         # Whitelist of allowed sortable columns to prevent unauthorized sorting / AttributeError
         allowed_order_by = {"created_at", "name", "river_name", "status"}
         allowed_order = {"asc", "desc"}
-        order_by = query_params.order_by if query_params.order_by in allowed_order_by else "created_at"
 
         # Construct a sanitized dictionary/DTO to decouple router schemas from repository
         # Sanitize 'order_by' and order
@@ -86,10 +85,10 @@ class BasinService:
             current_page = query_params.page
             
             meta = PaginationResponse(
-                page=current_page,
-                page_size=limit,
-                total_pages=total_pages,
-                total_results=total_results
+                page = current_page,
+                page_size = limit,
+                total_pages = total_pages,
+                total_results = total_results
             )
             return basins, meta
         else :

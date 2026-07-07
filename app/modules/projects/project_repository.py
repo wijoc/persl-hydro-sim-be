@@ -1,0 +1,438 @@
+from app.modules.projects.schemas import ProjectUpdateRequest
+from app.modules.projects.schemas.project_create import ProjectCreateRequest
+import uuid
+from app.modules.basins.basin_repository import logger
+from app.modules.basins.schemas import BasinUpdateRequest
+from fastapi import HTTPException, status
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, desc, asc, func, update, delete, true
+
+from app.models.project import Project
+from app.models.basin import Basin
+from app.models.simulation import Simulation
+from sqlalchemy.orm import aliased
+from app.models.project_basin_parameter import ProjectBasinParameter
+from app.models.project_method_parameter import ProjectMethodParameter
+from app.models.dataset_project_relation import DatasetProjectRelation
+from app.models.dataset import Dataset
+
+import uuid
+
+import logging
+
+
+logger = logging.getLogger(__name__)
+
+# Personal Notes : 
+# 1. use prefix : select if function return data list
+# 2. use prefix : get if function return single data
+class ProjectRepository:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+    
+    async def select_all(self) -> list[Project]:
+        results = await self.db.executed(select(Project).order_by(Project.created_at.desc()))
+        return results.scalars().all()
+
+    async def select_projects_with_last_run_by_filter(self, filters: dict) -> list[dict]:
+        last_simulation_subq = (
+            select(Simulation.started_at)
+            .where(Simulation.project_uid == Project.uid)
+            .order_by(desc(Simulation.created_at))
+            .limit(1)
+            .correlate(Project)
+            .lateral("last_simulation")
+        )
+
+        next_simulation_subq = (
+            select(Simulation.scheduled_at)
+            .where(Simulation.project_uid == Project.uid)
+            .where(Simulation.scheduled_at > func.now())
+            .order_by(asc(Simulation.scheduled_at))
+            .limit(1)
+            .correlate(Project)
+            .lateral("next_simulation")
+        )
+
+        # Main query and append 2 sub-queries
+        stmt = (
+            select(
+                Project.id,
+                Project.uid,
+                Project.name,
+                Project.simulation_resolution.label("resolution"),
+                Project.method.label("methods"),
+                Project.is_scenario,
+                Project.status,
+                Project.created_at,
+                Basin.uid.label("basin_uid"),
+                Basin.name.label("basin_name"),
+                last_simulation_subq.c.started_at.label("last_simulation_run"),
+                next_simulation_subq.c.scheduled_at.label("next_simulation_schedule"),
+            )
+            .outerjoin(Basin, Basin.uid == Project.basin_uid)
+            .outerjoin(last_simulation_subq, true())
+            .outerjoin(next_simulation_subq, true())
+            .where(Project.deleted_at.is_(None))
+        )
+
+        # Apply filters
+        status = filters.get("status")
+        if status:
+            stmt = stmt.where(Project.status.in_(status))
+        
+        search = filters.get("search")
+        if search:
+            stmt = stmt.where(Project.name.ilike(f"%{search}%"))
+        
+        order_by = filters.get("order_by", "created_at")
+        order = filters.get("order", "asc")
+        
+        order_column = getattr(Project, order_by, Project.created_at)
+        if order.lower() == "desc":
+            stmt = stmt.order_by(desc(order_column), desc(Project.uid))
+        else:
+            stmt = stmt.order_by(asc(order_column), asc(Project.uid))
+        
+        offset = filters.get("offset", 0)
+        limit = filters.get("limit", 10)
+        
+        stmt = stmt.offset(offset).limit(limit)
+                
+
+        result = await self.db.execute(stmt)
+        
+        projects = []
+        for row in result.all():
+            row_dict = dict(row._mapping)
+            # Map basin to a nested dictionary
+            row_dict["basin"] = {
+                "uid": row_dict.pop("basin_uid", None),
+                "name": row_dict.pop("basin_name", None),
+            }
+            projects.append(row_dict)
+            
+        return projects
+
+    async def count_projects_by_filter(self, filters: dict) -> int:
+        last_simulation_subq = (
+            select(Simulation.started_at)
+            .where(Simulation.project_uid == Project.uid)
+            .order_by(desc(Simulation.created_at))
+            .limit(1)
+            .correlate(Project)
+            .lateral("last_simulation")
+        )
+
+        next_simulation_subq = (
+            select(Simulation.scheduled_at)
+            .where(Simulation.project_uid == Project.uid)
+            .where(Simulation.scheduled_at > func.now())
+            .order_by(asc(Simulation.scheduled_at))
+            .limit(1)
+            .correlate(Project)
+            .lateral("next_simulation")
+        )
+
+        # Main query for counting
+        stmt = (
+            select(func.count(Project.id))
+            .outerjoin(Basin, Basin.uid == Project.basin_uid)
+            .outerjoin(last_simulation_subq, true())
+            .outerjoin(next_simulation_subq, true())
+            .where(Project.deleted_at.is_(None))
+        )
+
+        # Apply filters safely (assuming exact matches for simple key-value pairs)
+        for key, value in filters.items():
+            if hasattr(Project, key):
+                stmt = stmt.where(getattr(Project, key) == value)
+
+        result = await self.db.execute(stmt)
+        return result.scalar_one()
+
+    async def select_projects_option_by_filter(self, filters: dict) -> list[dict]:
+        stmt = (
+            select(
+                Project.id,
+                Project.uid,
+                Project.name,
+                Project.simulation_resolution.label("resolution"),
+                Project.method.label("methods"),
+                Project.is_scenario,
+                Project.status,
+                Project.created_at,
+            )
+            .where(Project.deleted_at.is_(None))
+        )
+
+        # Apply filters
+        status = filters.get("status")
+        if status:
+            stmt = stmt.where(Project.status.in_(status))
+        
+        search = filters.get("search")
+        if search:
+            stmt = stmt.where(Project.name.ilike(f"%{search}%"))
+        
+        order_by = filters.get("order_by", "created_at")
+        order = filters.get("order", "asc")
+        
+        order_column = getattr(Project, order_by, Project.created_at)
+        if order.lower() == "desc":
+            stmt = stmt.order_by(desc(order_column), desc(Project.uid))
+        else:
+            stmt = stmt.order_by(asc(order_column), asc(Project.uid))
+        
+        offset = filters.get("offset", 0)
+        limit = filters.get("limit", 10)
+        
+        stmt = stmt.offset(offset).limit(limit)
+                
+
+        result = await self.db.execute(stmt)
+        
+        projects = []
+        for row in result.all():
+            row_dict = dict(row._mapping)
+            # Map basin to a nested dictionary
+            row_dict["basin"] = {
+                "uid": row_dict.pop("basin_uid", None),
+                "name": row_dict.pop("basin_name", None),
+            }
+            projects.append(row_dict)
+            
+        return projects
+
+    async def check_project_exists(self, project_uid: uuid.UUID) -> bool:
+        result = await self.db.execute(select(Project.uid).where(Project.uid == project_uid).where(Project.deleted_at.is_(None)))
+        return result.scalar_one_or_none() is not None
+
+    async def get_by_uid(self, project_uid: uuid.UUID) -> dict | None:
+        ParentProject = aliased(Project)
+
+        stmt = (
+            select(
+                Project,
+                ParentProject.uid.label("parent_project_uid"),
+                ParentProject.name.label("parent_project_name"),
+                ParentProject.status.label("parent_project_status"),
+                Basin.uid.label("basin_uid"),
+                Basin.name.label("basin_name"),
+                Basin.country.label("basin_country"),
+                Basin.status.label("basin_status"),
+                ProjectBasinParameter.infiltration_coefficient,
+                ProjectBasinParameter.runoff_coefficient,
+                ProjectBasinParameter.soil_moisture_capacity_mm.label("soil_moisture_capacity"),
+                ProjectBasinParameter.baseflow_factor,
+                ProjectBasinParameter.exposed_surface_factor,
+                Dataset.uid.label("dataset_uid"),
+                Dataset.name.label("dataset_name"),
+                Dataset.input_resolution.label("dataset_input_resolution"),
+                Dataset.start_date.label("dataset_start_date"),
+                Dataset.end_date.label("dataset_end_date"),
+                Dataset.status.label("dataset_status"),
+            )
+            .outerjoin(ParentProject, ParentProject.uid == Project.parent_project_uid)
+            .outerjoin(Basin, Basin.uid == Project.basin_uid)
+            .outerjoin(ProjectBasinParameter, ProjectBasinParameter.project_uid == Project.uid)
+            .outerjoin(DatasetProjectRelation, DatasetProjectRelation.project_uid == Project.uid)
+            .outerjoin(Dataset, Dataset.uid == DatasetProjectRelation.dataset_uid)
+            .where(Project.uid == project_uid)
+            .where(Project.deleted_at.is_(None))
+        )
+
+        result = await self.db.execute(stmt)
+        row = result.first()
+        
+        if not row:
+            return None
+
+        project_obj = row.Project
+        project_dict = {k: v for k, v in project_obj.__dict__.items() if k != "_sa_instance_state"}
+        
+        project_dict["resolution"] = project_obj.simulation_resolution
+        project_dict["methods"] = project_obj.method
+        
+        if row.parent_project_uid:
+            project_dict["parent_project"] = {
+                "uid": row.parent_project_uid,
+                "name": row.parent_project_name,
+                "status": row.parent_project_status,
+            }
+        else:
+            project_dict["parent_project"] = None
+
+        if row.basin_uid:
+            project_dict["basin"] = {
+                "uid": row.basin_uid,
+                "name": row.basin_name,
+                "country": row.basin_country,
+                "status": row.basin_status,
+            }
+        else:
+            project_dict["basin"] = None
+        
+        # Fetch initial_soil_moisture and initial_groundwater_storage from ProjectMethodParameter
+        from decimal import Decimal
+        method_params_stmt = select(ProjectMethodParameter).where(
+            ProjectMethodParameter.project_uid == project_obj.uid,
+            ProjectMethodParameter.parameter_key.in_(["initial_soil_moisture", "initial_groundwater_storage"])
+        )
+        method_params_result = await self.db.execute(method_params_stmt)
+        method_params = method_params_result.scalars().all()
+        
+        initial_soil_moisture = Decimal(0)
+        initial_groundwater_storage = Decimal(0)
+        for p in method_params:
+            if p.parameter_key == "initial_soil_moisture":
+                initial_soil_moisture = p.parameter_value
+            elif p.parameter_key == "initial_groundwater_storage":
+                initial_groundwater_storage = p.parameter_value
+
+        project_dict["parameters"] = {
+            "infiltration_coefficient": row.infiltration_coefficient,
+            "runoff_coefficient": row.runoff_coefficient,
+            "soil_moisture_capacity": row.soil_moisture_capacity,
+            "baseflow_factor": row.baseflow_factor,
+            "exposed_surface_factor": row.exposed_surface_factor,
+            "initial_soil_moisture": initial_soil_moisture,
+            "initialGroundwaterStorage": initial_groundwater_storage,
+        }
+        
+        if row.dataset_uid:
+            project_dict["dataset"] = {
+                "uid": row.dataset_uid,
+                "name": row.dataset_name,
+                "input_resolution": row.dataset_input_resolution,
+                "start_date": row.dataset_start_date,
+                "end_date": row.dataset_end_date,
+                "status": row.dataset_status,
+            }
+        else:
+            project_dict["dataset"] = None
+
+        return project_dict
+
+    async def create_project(self, data: ProjectCreateRequest) -> Project:
+        project_uid = uuid.uuid7()
+
+        project = Project(
+            uid = project_uid,
+            name = data.name,
+            basin_uid = data.basin_id,
+            method = data.methods,
+            simulation_resolution = data.resolution,
+            parent_project_uid = data.parent_project_id,
+            status = data.status.value,
+            is_scenario = data.is_scenario,
+        )
+        self.db.add(project)
+
+        params = ProjectBasinParameter(
+            uid = uuid.uuid7(),
+            project_uid = project_uid,
+            infiltration_coefficient = data.infiltration_coefficient,
+            runoff_coefficient = data.runoff_coefficient,
+            soil_moisture_capacity_mm = data.soil_moisture_capacity,
+            baseflow_factor = data.baseflow_factor,
+            exposed_surface_factor = data.exposed_surface_factor,
+            basin_default_parameters = [],
+        )
+        self.db.add(params)
+
+        for method in data.methods:
+            soil_moisture_param = ProjectMethodParameter(
+                uid = uuid.uuid7(),
+                project_uid = project_uid,
+                method_name = method,
+                parameter_key = "initial_soil_moisture",
+                parameter_value = data.initial_soil_moisture,
+            )
+            groundwater_param = ProjectMethodParameter(
+                uid = uuid.uuid7(),
+                project_uid = project_uid,
+                method_name = method,
+                parameter_key = "initial_groundwater_storage",
+                parameter_value = data.initial_groundwater_storage,
+            )
+            self.db.add(soil_moisture_param)
+            self.db.add(groundwater_param)
+
+        if data.dataset_id:
+            dataset_relation = DatasetProjectRelation(
+                uid = uuid.uuid7(),
+                project_uid = project_uid,
+                dataset_uid = data.dataset_id,
+            )
+            self.db.add(dataset_relation)
+
+        await self.db.flush()
+        await self.db.refresh(project)
+        return project
+
+    async def update_project(self, uid: uuid.UUID, data: ProjectUpdateRequest) -> Project | None:
+        result = await self.db.execute(select(Project).where(Project.uid == uid))
+        project = result.scalars().first()
+        if not project:
+            return None
+
+        project.name = data.name
+        project.basin_uid = data.basin_id
+        project.method = data.methods
+        project.simulation_resolution = data.resolution
+        project.parent_project_uid = data.parent_project_id
+        project.status = data.status.value
+        project.is_scenario = data.is_scenario
+
+        basin_params_result = await self.db.execute(select(ProjectBasinParameter).where(ProjectBasinParameter.project_uid == uid))
+        basin_params = basin_params_result.scalars().first()
+        if basin_params:
+            basin_params.infiltration_coefficient = data.infiltration_coefficient
+            basin_params.runoff_coefficient = data.runoff_coefficient
+            basin_params.soil_moisture_capacity_mm = data.soil_moisture_capacity
+            basin_params.baseflow_factor = data.baseflow_factor
+            basin_params.exposed_surface_factor = data.exposed_surface_factor
+        else:
+            basin_params = ProjectBasinParameter(
+                uid = uuid.uuid7(),
+                project_uid = uid,
+                infiltration_coefficient = data.infiltration_coefficient,
+                runoff_coefficient = data.runoff_coefficient,
+                soil_moisture_capacity_mm = data.soil_moisture_capacity,
+                baseflow_factor = data.baseflow_factor,
+                exposed_surface_factor = data.exposed_surface_factor,
+                basin_default_parameters = [],
+            )
+            self.db.add(basin_params)
+
+        await self.db.execute(delete(ProjectMethodParameter).where(ProjectMethodParameter.project_uid == uid))
+        
+        for method in data.methods:
+            self.db.add(ProjectMethodParameter(
+                uid = uuid.uuid7(),
+                project_uid = uid,
+                method_name = method,
+                parameter_key = "initial_soil_moisture",
+                parameter_value = data.initial_soil_moisture,
+            ))
+            self.db.add(ProjectMethodParameter(
+                uid = uuid.uuid7(),
+                project_uid = uid,
+                method_name = method,
+                parameter_key = "initial_groundwater_storage",
+                parameter_value = data.initial_groundwater_storage,
+            ))
+
+        await self.db.execute(delete(DatasetProjectRelation).where(DatasetProjectRelation.project_uid == uid))
+        if data.dataset_id:
+            self.db.add(DatasetProjectRelation(
+                uid = uuid.uuid7(),
+                project_uid = uid,
+                dataset_uid = data.dataset_id,
+            ))
+
+        await self.db.flush()
+        await self.db.refresh(project)
+        return project

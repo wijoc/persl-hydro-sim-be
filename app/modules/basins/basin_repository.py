@@ -231,39 +231,39 @@ class BasinRepository:
 
         # Insert the main Basin row
         basin = Basin(
-            uid=basin_uid,
-            name=data.name,
-            description=data.description,
-            country=data.country,
-            region=data.region,
-            river_name=data.river_name,
-            river_length=data.river_length,
-            center_latitude=data.center_latitude,
-            center_longitude=data.center_longitude,
-            area_in_m2=data.area,
-            avg_elevation_in_m=data.avg_elevation,
-            slope_percentage=data.slope_percentage,
-            status=data.status.value,
+            uid = basin_uid,
+            name = data.name,
+            description = data.description,
+            country = data.country,
+            region = data.region,
+            river_name = data.river_name,
+            river_length = data.river_length,
+            center_latitude = data.center_latitude,
+            center_longitude = data.center_longitude,
+            area_in_m2 = data.area,
+            avg_elevation_in_m = data.avg_elevation,
+            slope_percentage = data.slope_percentage,
+            status = data.status.value,
         )
         self.db.add(basin)
 
         # Insert the polygon (all coordinates as a single JSON list)
         polygon = BasinPolygon(
-            uid=uuid.uuid7(),
-            basin_uid=basin_uid,
-            polygon_geojson=[[float(c.latitude), float(c.longitude)] for c in data.polygons],
+            uid = uuid.uuid7(),
+            basin_uid = basin_uid,
+            polygon_geojson = [[float(c.latitude), float(c.longitude)] for c in data.polygons],
         )
         self.db.add(polygon)
 
         # Insert basin parameters
         params = BasinParameters(
-            uid=uuid.uuid7(),
-            basin_uid=basin_uid,
-            infiltration_coefficient=data.base_parameters.infiltration_coefficient,
-            exposed_surface_factor=data.base_parameters.exposed_surface_factor,
-            runoff_coefficient=data.base_parameters.runoff_coefficient,
-            soil_moisture_capacity_in_mm=data.base_parameters.soil_moisture_capacity,
-            baseflow_factor=data.base_parameters.baseflow_factor,
+            uid = uuid.uuid7(),
+            basin_uid = basin_uid,
+            infiltration_coefficient = data.base_parameters.infiltration_coefficient,
+            exposed_surface_factor = data.base_parameters.exposed_surface_factor,
+            runoff_coefficient = data.base_parameters.runoff_coefficient,
+            soil_moisture_capacity_in_mm = data.base_parameters.soil_moisture_capacity,
+            baseflow_factor = data.base_parameters.baseflow_factor,
         )
         self.db.add(params)
 
@@ -271,9 +271,9 @@ class BasinRepository:
         for soil_type_input in data.soil_types:
             self.db.add(
                 BasinSoilTypeRelation(
-                    basin_uid=basin_uid,
-                    soil_type_uid=soil_type_input.soil_type_uid,
-                    percentage=soil_type_input.percentage,
+                    basin_uid = basin_uid,
+                    soil_type_uid = soil_type_input.soil_type_uid,
+                    percentage = soil_type_input.percentage,
                 )
             )
 
@@ -281,9 +281,9 @@ class BasinRepository:
         for land_usage_input in data.land_usages:
             self.db.add(
                 BasinLandUsageRelation(
-                    basin_uid=basin_uid,
-                    land_usage_uid=land_usage_input.land_usage_uid,
-                    percentage=land_usage_input.percentage,
+                    basin_uid = basin_uid,
+                    land_usage_uid = land_usage_input.land_usage_uid,
+                    percentage = land_usage_input.percentage,
                 )
             )
 
@@ -297,18 +297,18 @@ class BasinRepository:
             update(Basin)
             .where(Basin.uid == basin_uid)
             .values(
-                name=data.name,
-                description=data.description,
-                country=data.country,
-                region=data.region,
-                river_name=data.river_name,
-                river_length=data.river_length,
-                center_latitude=data.center_latitude,
-                center_longitude=data.center_longitude,
-                area_in_m2=data.area,
-                avg_elevation_in_m=data.avg_elevation,
-                slope_percentage=data.slope_percentage,
-                status=data.status.value,
+                name = data.name,
+                description = data.description,
+                country = data.country,
+                region = data.region,
+                river_name = data.river_name,
+                river_length = data.river_length,
+                center_latitude = data.center_latitude,
+                center_longitude = data.center_longitude,
+                area_in_m2 = data.area,
+                avg_elevation_in_m = data.avg_elevation,
+                slope_percentage = data.slope_percentage,
+                status = data.status.value,
             )
         )
         await self.db.execute(stmt)
@@ -316,9 +316,9 @@ class BasinRepository:
         # Delete and recreate polygon
         await self.db.execute(delete(BasinPolygon).where(BasinPolygon.basin_uid == basin_uid))
         polygon = BasinPolygon(
-            uid=uuid.uuid7(),
-            basin_uid=basin_uid,
-            polygon_geojson=[[float(c.latitude), float(c.longitude)] for c in data.polygons],
+            uid = uuid.uuid7(),
+            basin_uid = basin_uid,
+            polygon_geojson = [[float(c.latitude), float(c.longitude)] for c in data.polygons],
         )
         self.db.add(polygon)
 
@@ -327,11 +327,11 @@ class BasinRepository:
             update(BasinParameters)
             .where(BasinParameters.basin_uid == basin_uid)
             .values(
-                infiltration_coefficient=data.base_parameters.infiltration_coefficient,
-                exposed_surface_factor=data.base_parameters.exposed_surface_factor,
-                runoff_coefficient=data.base_parameters.runoff_coefficient,
-                soil_moisture_capacity_in_mm=data.base_parameters.soil_moisture_capacity,
-                baseflow_factor=data.base_parameters.baseflow_factor,
+                infiltration_coefficient = data.base_parameters.infiltration_coefficient,
+                exposed_surface_factor = data.base_parameters.exposed_surface_factor,
+                runoff_coefficient = data.base_parameters.runoff_coefficient,
+                soil_moisture_capacity_in_mm = data.base_parameters.soil_moisture_capacity,
+                baseflow_factor = data.base_parameters.baseflow_factor,
             )
         )
 
@@ -340,9 +340,9 @@ class BasinRepository:
         for soil_type_input in data.soil_types:
             self.db.add(
                 BasinSoilTypeRelation(
-                    basin_uid=basin_uid,
-                    soil_type_uid=soil_type_input.soil_type_uid,
-                    percentage=soil_type_input.percentage,
+                    basin_uid = basin_uid,
+                    soil_type_uid = soil_type_input.soil_type_uid,
+                    percentage = soil_type_input.percentage,
                 )
             )
 
@@ -351,9 +351,9 @@ class BasinRepository:
         for land_usage_input in data.land_usages:
             self.db.add(
                 BasinLandUsageRelation(
-                    basin_uid=basin_uid,
-                    land_usage_uid=land_usage_input.land_usage_uid,
-                    percentage=land_usage_input.percentage,
+                    basin_uid = basin_uid,
+                    land_usage_uid = land_usage_input.land_usage_uid,
+                    percentage = land_usage_input.percentage,
                 )
             )
 

@@ -12,32 +12,34 @@ from app.modules.basins.schemas.basin_data import *
 
 class BasinResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True, # "True" to allow both alias and regular field name
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True, # "True" to allow both alias and regular field name
     )
 
     uid: uuid.UUID
     name: str
     area: float = Field(
-        validation_alias=AliasChoices("area_in_m2", "areaInM2")
+        validation_alias = AliasChoices("area_in_m2", "areaInM2")
     )
     country: str
     region: str
     status: str
     project_count: int
     last_updated_at: FormattedDatetime | None = Field(
-        validation_alias=AliasChoices("last_updated_at", "lastUpdatedAt", "updated_at", "updatedAt")
+        validation_alias = AliasChoices("last_updated_at", "lastUpdatedAt", "updated_at", "updatedAt")
     )
+
 
 class BasinListResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True, # "True" to allow both alias and regular field name
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True, # "True" to allow both alias and regular field name
     )
     data: list[BasinResponse]
     metadata: PaginationResponse
+
 
 class BasinDetailResponse(BaseModel):
     model_config = ConfigDict(
@@ -56,10 +58,10 @@ class BasinDetailResponse(BaseModel):
     river_name: str
     river_length: float | None = None
     area: float = Field(
-        validation_alias=AliasChoices("area_in_m2", "areaInM2")
+        validation_alias = AliasChoices("area_in_m2", "areaInM2")
     )
     avg_elevation: float = Field(
-        validation_alias=AliasChoices("avg_elevation_in_m", "avgElevationInM")
+        validation_alias = AliasChoices("avg_elevation_in_m", "avgElevationInM")
     )
     slope_percentage: float
     created_at: FormattedDatetime
@@ -70,11 +72,12 @@ class BasinDetailResponse(BaseModel):
     soil_types: list[BasinSoilTypes]
     polygons: list[Coordinate] # Keep using decimal and not float to prevent precision loss
 
+
 class BasinOptionResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator=to_camel,
-        populate_by_name=True,
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
     )
 
     uid: uuid.UUID

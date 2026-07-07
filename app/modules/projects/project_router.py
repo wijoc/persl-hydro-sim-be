@@ -1,0 +1,103 @@
+from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.dependencies.database import get_db
+
+from app.core.message_i18n import message
+from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
+
+from app.modules.projects.schemas import *
+from app.modules.projects.schemas.project_requests import ProjectFilter
+from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse
+
+from app.modules.projects.project_repository import ProjectRepository
+from app.modules.projects.project_service import ProjectService
+
+router = APIRouter(prefix = "/projects", tags=["Projects"])
+
+def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> ProjectService:
+    return ProjectService(repository = ProjectRepository(db))
+
+@router.get(
+    "/", 
+    response_model = ApiResponse[list[ProjectResponse]], 
+    responses = {
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+    }
+)
+async def list_projects(
+    request: Request,
+    service: Annotated[ProjectService, Depends(_get_service)],
+    filters: Annotated[ProjectFilter, Depends()]
+):
+    projects, meta = await service.get_all_projects(filters)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("projects.list_success"),
+        data = projects,
+        meta = meta
+    )
+
+
+@router.post("/", response_model = ApiResponse[ProjectCreateResponse], status_code = status.HTTP_201_CREATED)
+async def create_project(
+    service: Annotated[ProjectService, Depends(_get_service)],
+    data: ProjectCreateRequest,
+):
+    project = await service.create_project(data)
+    return ApiResponse(
+        status = status.HTTP_201_CREATED,
+        success = True,
+        message = message("projects.created"),
+        data = project,
+    )
+
+
+@router.get(
+    "/{uid}", 
+    response_model = ApiResponse,
+    status_code = status.HTTP_200_OK,
+    responses = { 
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found",
+        }
+    }
+)
+async def get_project_detail(
+    service: Annotated[ProjectService, Depends(_get_service)],
+    uid: uuid.UUID
+):
+    project = await service.show_project(uid)
+    return ApiResponse(
+        status = 200,
+        success = True,
+        message = message("projects.detail_success"),
+        data = project
+    )
+
+@router.put("/{uid}", response_model = ApiResponse[ProjectUpdateResponse], status_code = status.HTTP_200_OK)
+async def update_project(
+    service: Annotated[ProjectService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: ProjectUpdateRequest,
+):
+    project = await service.update_project(uid, data)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("projects.updated"),
+        data = project,
+    )

@@ -13,6 +13,7 @@ from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 # from app.modules.basins.schemas.basin_responses import BasinListResponse
 # from app.modules.basins.schemas.basin_create import BasinCreateRequest
 # from app.modules.basins.schemas.basin_update import BasinUpdateRequest
+from app.modules.basins.schemas.basin_responses import BasinResponse
 from app.modules.basins.schemas import *
 
 from app.modules.basins.basin_repository import BasinRepository
@@ -24,7 +25,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> BasinService:
     return BasinService(repository = BasinRepository(db))
 
 
-@router.get("/", response_model = ApiResponse[list[BasinListResponse]])
+@router.get("/", response_model = ApiResponse[list[BasinResponse]])
 async def list_basins(
     request: Request,
     service: Annotated[BasinService, Depends(_get_service)],
