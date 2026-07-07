@@ -113,4 +113,23 @@ class ProjectDetailResponse(BaseModel):
     status: str
     created_at: FormattedDatetime
     updated_at: FormattedDatetime
-    
+
+
+class ProjectDetailStructuredResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True, 
+        coerce_numbers_to_str = True
+    )
+
+    uid: uuid.UUID
+    name: str
+    type: str
+    status: str
+    methods: list[str]
+    nse: Decimal | None
+    rmse: Decimal | None
+    date: str | None
+    has_child: bool
+    child: list[ProjectDetailStructuredResponse]

@@ -1,21 +1,24 @@
-from app.modules.projects.schemas import ProjectUpdateRequest
-from app.modules.projects.schemas.project_create import ProjectCreateRequest
 import uuid
-from app.modules.basins.basin_repository import logger
-from app.modules.basins.schemas import BasinUpdateRequest
 from fastapi import HTTPException, status
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, asc, func, update, delete, true
+from sqlalchemy import select, desc, asc, func, update, delete, true, union_all, literal
+from sqlalchemy.orm import aliased
 
 from app.models.project import Project
 from app.models.basin import Basin
 from app.models.simulation import Simulation
-from sqlalchemy.orm import aliased
 from app.models.project_basin_parameter import ProjectBasinParameter
 from app.models.project_method_parameter import ProjectMethodParameter
 from app.models.dataset_project_relation import DatasetProjectRelation
 from app.models.dataset import Dataset
+from app.models.simulation_metric import SimulationMetric
+from app.models.calibrations import Calibration
+
+from app.modules.basins.basin_repository import logger
+from app.modules.basins.schemas import BasinUpdateRequest
+from app.modules.projects.schemas import ProjectUpdateRequest
+from app.modules.projects.schemas.project_create import ProjectCreateRequest
 
 import uuid
 
@@ -436,3 +439,60 @@ class ProjectRepository:
         await self.db.flush()
         await self.db.refresh(project)
         return project
+
+    async def get_child_projects(self, uid: uuid.UUID):
+        query_1 = (
+            select(
+                literal("project").label("source_type"),
+                Project.uid.label("source_uid"),
+                Project.name.label("source_name"),
+                Project.parent_project_uid.label("parent_project_uid"),
+                Simulation.uid.label("simulation_uid"),
+                Simulation.dataset_uid.label("sim_dataset_uid"),
+                Simulation.method.label("simulation_method"),
+                Simulation.status.label("simulation_status"),
+                Simulation.created_at.label("simulation_created_at"),
+                SimulationMetric.nse.label("metric_nse"),
+                SimulationMetric.rmse.label("metric_rmse"),
+                SimulationMetric.mae.label("metric_mae"),
+                Dataset.uid.label("dataset_uid"),
+                Dataset.name.label("dataset_name"),
+            )
+            .select_from(Project)
+            .outerjoin(Simulation, Project.uid == Simulation.project_uid)
+            .outerjoin(SimulationMetric, Simulation.uid == SimulationMetric.simulation_uid)
+            .outerjoin(Dataset, Simulation.dataset_uid == Dataset.uid)
+            .where(
+                (Simulation.project_uid == uid) | (Project.parent_project_uid == uid)
+            )
+        )
+        query_2 = (
+            select(
+                literal("calibration").label("source_type"),
+                Calibration.uid.label("source_uid"),
+                Calibration.name.label("source_name"),
+                Calibration.project_uid.label("parent_project_uid"),
+                Simulation.uid.label("simulation_uid"),
+                Simulation.dataset_uid.label("sim_dataset_uid"),
+                Simulation.method.label("simulation_method"),
+                Simulation.status.label("simulation_status"),
+                Simulation.created_at.label("simulation_created_at"),
+                SimulationMetric.nse.label("metric_nse"),
+                SimulationMetric.rmse.label("metric_rmse"),
+                SimulationMetric.mae.label("metric_mae"),
+                Dataset.uid.label("dataset_uid"),
+                Dataset.name.label("dataset_name"),
+            )
+            .select_from(Calibration)
+            .outerjoin(Simulation, Calibration.uid == Simulation.calibration_uid)
+            .outerjoin(SimulationMetric, Simulation.uid == SimulationMetric.simulation_uid)
+            .outerjoin(Dataset, Simulation.dataset_uid == Dataset.uid)
+            .where(Calibration.project_uid == uid)
+        )
+        unified_data = union_all(query_1, query_2).subquery("unified_data")
+        stmt = (
+            select(unified_data)
+            .order_by(unified_data.c.simulation_created_at.desc())
+        )
+        result = await self.db.execute(stmt)
+        return result.mappings().all()

@@ -1,5 +1,3 @@
-from app.modules.projects.schemas import ProjectUpdateResponse
-from app.modules.projects.schemas import ProjectUpdateRequest
 from app.core.message_i18n import message
 from fastapi import HTTPException, status
 
@@ -9,7 +7,7 @@ from decimal import Decimal
 
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.projects.schemas.project_requests import ProjectFilter
-from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectOptionResponse, ProjectDetailResponse
+from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectOptionResponse, ProjectDetailResponse, ProjectDetailStructuredResponse
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 from app.modules.projects.schemas.project_update import ProjectUpdateRequest, ProjectUpdateResponse
 from app.shared.schemas import PaginationResponse
@@ -90,8 +88,8 @@ class ProjectService:
         project = await self.repository.get_by_uid(uid)
         if not project:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=message("projects.not_found")
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("projects.not_found")
             )
         return ProjectDetailResponse.model_validate(project)
 
@@ -110,8 +108,8 @@ class ProjectService:
         project_exists = await self.repository.check_project_exists(uid)
         if not project_exists:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=message("projects.not_found")
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("projects.not_found")
             )
 
         # Sanitize free-text string fields (strip leading/trailing whitespace)
@@ -122,3 +120,54 @@ class ProjectService:
 
         project = await self.repository.update_project(uid, data)
         return ProjectUpdateResponse.model_validate(project)
+
+    async def show_structured_project(self, uid: uuid.UUID) -> ProjectDetailStructuredResponse:
+        project = await self.repository.get_by_uid(uid)
+        if not project:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("projects.not_found")
+            )
+            
+        child_records = await self.repository.get_child_projects(uid)
+
+        nodes_by_uid = {}
+        for row in child_records:
+            source_uid = row["source_uid"]
+            if source_uid not in nodes_by_uid:
+                nodes_by_uid[source_uid] = {
+                    "uid": source_uid,
+                    "name": row["source_name"],
+                    "type": row["source_type"],
+                    "status": row["simulation_status"] if row["simulation_uid"] else "unknown",
+                    "methods": row["simulation_method"] if row["simulation_method"] else [],
+                    "nse": row["metric_nse"],
+                    "rmse": row["metric_rmse"],
+                    "date": row["simulation_created_at"].isoformat() if row["simulation_created_at"] else None,
+                    "has_child": False,
+                    "child": []
+                }
+        
+        if uid in nodes_by_uid:
+            root_node = nodes_by_uid[uid]
+        else:
+            root_node = {
+                "uid": project["uid"],
+                "name": project["name"],
+                "type": "project",
+                "status": project["status"],
+                "methods": project.get("methods", []),
+                "nse": None,
+                "rmse": None,
+                "date": None,
+                "has_child": False,
+                "child": []
+            }
+
+        for source_uid, node in nodes_by_uid.items():
+            if source_uid != uid:
+                root_node["child"].append(node)
+        
+        root_node["has_child"] = len(root_node["child"]) > 0
+
+        return ProjectDetailStructuredResponse.model_validate(root_node)

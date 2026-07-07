@@ -88,6 +88,7 @@ async def get_project_detail(
         data = project
     )
 
+
 @router.put("/{uid}", response_model = ApiResponse[ProjectUpdateResponse], status_code = status.HTTP_200_OK)
 async def update_project(
     service: Annotated[ProjectService, Depends(_get_service)],
@@ -100,4 +101,32 @@ async def update_project(
         success = True,
         message = message("projects.updated"),
         data = project,
+    )
+
+
+@router.get(
+    "/{uid}/structured", 
+    response_model = ApiResponse,
+    status_code = status.HTTP_200_OK,
+    responses = { 
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found",
+        }
+    }
+)
+async def get_project_detail_structured(
+    service: Annotated[ProjectService, Depends(_get_service)],
+    uid: uuid.UUID
+):
+    project = await service.show_structured_project(uid)
+    return ApiResponse(
+        status = 200,
+        success = True,
+        message = message("projects.detail_success"),
+        data = project
     )
