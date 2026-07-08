@@ -32,6 +32,10 @@ _messages: dict[str, dict[str, str]] = {
         "projects.deleted":        "Project deleted successfully.",
         "projects.not_found":      "Project not found.",
 
+        # Calibration
+        "projects.calibration.created": "Calibration created successfully.",
+        "projects.calibration.list":    "Calibrations retrieved successfully.",
+
         # Datasets
         "datasets.list_success":   "Datasets retrieved successfully.",
         "datasets.detail_success": "Dataset details retrieved successfully.",
@@ -65,6 +69,10 @@ _messages: dict[str, dict[str, str]] = {
         "projects.updated":        "Project berhasil diperbarui.",
         "projects.deleted":        "Project berhasil dihapus.",
         "projects.not_found":      "Project tidak ditemukan.",
+
+        # Calibration
+        "projects.calibration.created": "Kalibrasi berhasil dibuat.",
+        "projects.calibration.list":    "Kalibrasi berhasil diambil.",
 
         # Datasets
         "datasets.list_success":   "Dataset berhasil diambil.",

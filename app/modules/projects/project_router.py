@@ -1,4 +1,3 @@
-from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 import uuid
 from typing import Annotated
 
@@ -14,14 +13,26 @@ from app.modules.projects.schemas import *
 from app.modules.projects.schemas.project_requests import ProjectFilter, ProjectFilterOptionsRequest
 from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectFilterResponse
 from app.modules.projects.schemas.project_enums import MethodFilter, OutputResolution
+from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
+
+from app.modules.projects.schemas.calibration_request import CalibrationCreateRequest, CalibrationFilter
+from app.modules.projects.schemas.calibration_response import CalibrationCreateResponse
 
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.projects.project_service import ProjectService
+from app.modules.projects.calibration_repository import CalibrationRepository
+from app.modules.projects.calibration_service import CalibrationService
 
 router = APIRouter(prefix = "/projects", tags=["Projects"])
 
 def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> ProjectService:
     return ProjectService(repository = ProjectRepository(db))
+
+def _get_calibration_service(db: Annotated[AsyncSession, Depends(get_db)]) -> CalibrationService:
+    return CalibrationService(
+        repository=CalibrationRepository(db),
+        project_repository=ProjectRepository(db)
+    )
 
 
 @router.get(
@@ -175,4 +186,49 @@ async def get_project_detail_structured(
         success = True,
         message = message("projects.detail_success"),
         data = project
+    )
+
+
+@router.post("/{uid}/calibrations", response_model = ApiResponse[CalibrationCreateResponse], status_code = status.HTTP_201_CREATED)
+async def create_calibration(
+    service: Annotated[CalibrationService, Depends(_get_calibration_service)],
+    uid: uuid.UUID,
+    data: CalibrationCreateRequest,
+):
+    calibration = await service.create_calibration(uid, data)
+    return ApiResponse(
+        status = status.HTTP_201_CREATED,
+        success = True,
+        message = message("projects.calibration_created"),
+        data = calibration,
+    )
+
+
+@router.get(
+    "/{uid}/calibrations",
+    response_model = ApiResponse[list[CalibrationListResponse]],
+    status_code = status.HTTP_200_OK,
+    responses = { 
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found",
+        }
+    }
+)
+async def list_calibration(
+    service: Annotated[CalibrationService, Depends(_get_calibration_service)],
+    uid: uuid.UUID,
+    filters: Annotated[CalibrationFilter, Depends()]
+):
+    calibrations, meta = await service.get_all_calibrations(uid, filters)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("projects.calibration_listed"),
+        data = calibrations,
+        meta = meta
     )
