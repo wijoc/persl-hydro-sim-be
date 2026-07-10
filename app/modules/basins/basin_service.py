@@ -100,7 +100,7 @@ class BasinService:
             return [BasinOptionResponse.model_validate(basin) for basin in basins_data], None
 
     async def show_basin(self, uid: uuid.UUID) -> BasinDetailResponse:
-        basin = await self.repository.get_by_uid(uid)
+        basin = await self.repository.get_basin_with_detail_by_uid(uid)
         
         if not basin:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))
@@ -120,7 +120,7 @@ class BasinService:
         return BasinCreateResponse.model_validate(basin)
 
     async def update_basin(self, uid: uuid.UUID, body: BasinUpdateRequest) -> BasinUpdateResponse:
-        basin = await self.repository.get_by_uid(uid)
+        basin = await self.repository.get_basin_with_detail_by_uid(uid)
         
         if not basin:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))

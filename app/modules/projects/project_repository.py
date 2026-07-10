@@ -35,7 +35,7 @@ class ProjectRepository:
         self.db = db
     
     async def select_all(self) -> list[Project]:
-        results = await self.db.executed(select(Project).order_by(Project.created_at.desc()))
+        results = await self.db.executed(select(Project).where(Project.deleted_at.is_(None)).order_by(Project.created_at.desc()))
         return results.scalars().all()
 
     async def select_projects_with_last_run_by_filter(self, filters: dict) -> list[dict]:

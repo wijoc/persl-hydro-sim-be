@@ -3,9 +3,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, APIRouter, HTTPException
 from fastapi.exceptions import RequestValidationError
 
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
 from app.modules.users.user_router import router as user_router
 from app.modules.basins.basin_router import router as basin_router
 from app.modules.projects.project_router import router as project_router
+from app.modules.dataset.dataset_router import router as dataset_router
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.exceptions import (
@@ -31,6 +34,7 @@ app = FastAPI(
 # Register global exception handlers.
 # These intercept exceptions thrown anywhere in the app and format
 # them into our standard ApiError JSON shape instead of FastAPI's default.
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
@@ -40,6 +44,7 @@ api_router = APIRouter(prefix = "/api/v1")
 api_router.include_router(user_router)
 api_router.include_router(basin_router)
 api_router.include_router(project_router)
+api_router.include_router(dataset_router)
 
 app.include_router(api_router)
 

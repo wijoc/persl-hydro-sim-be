@@ -1,0 +1,168 @@
+from app.modules.dataset.schemas.dataset_enums import NormalizationMode
+from app.modules.dataset.schemas.dataset_response import DatasetDetailResponse
+import uuid
+from fastapi import HTTPException, status
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from app.core.message_i18n import message
+
+from app.modules.dataset.dataset_repository import DatasetRepository
+
+from app.modules.dataset.schemas.dataset_request import DatasetFilter
+from app.modules.dataset.schemas.dataset_response import DatasetResponse
+from app.modules.dataset.schemas.dataset_enums import Status, ETSource, InputResolution
+
+from app.shared.schemas import PaginationResponse
+
+import logging
+import math
+from app.modules.dataset.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
+from app.models.dataset import Dataset
+from app.modules.dataset.dataset_timeseries_service import DatasetTimeseriesService
+from app.modules.dataset.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
+
+from app.modules.basins.basin_repository import BasinRepository
+
+logger = logging.getLogger(__name__)
+
+class DatasetService:
+    def __init__(self, dataset_repository: DatasetRepository, basin_repository: BasinRepository):
+        self.dataset_repository = dataset_repository
+        self.basin_repository = basin_repository
+        
+
+
+    async def create_dataset(self, data: DatasetCreateRequest) -> DatasetCreateResponse:
+        # Check if the basin exists before creating the dataset
+        basin = await self.basin_repository.get_by_uid(data.basin_id)
+        if not basin:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="basin invalid or basin not found")
+            
+        # Create dataset database record
+        dataset = Dataset(
+            name = data.name,
+            basin_uid = data.basin_id,
+            start_date = datetime.strptime(data.start_date, "%Y-%m-%d").date() if data.start_date else None,
+            end_date = datetime.strptime(data.end_date, "%Y-%m-%d").date() if data.end_date else None,
+            input_resolution = data.resolution,
+            normalization_mode = data.normalization_mode,
+            et_source_type = data.et_source,
+            status = Status.DRAFT.value
+        )
+        
+        created_dataset = await self.dataset_repository.insert_dataset(dataset)
+        
+        # Process the uploaded file to populate timeseries
+        if data.file and data.file.filename:
+            timeseries_service = DatasetTimeseriesService(self.dataset_repository)
+            await timeseries_service.upload_dataset_timeseries(created_dataset.uid, data.file)
+        
+        return DatasetCreateResponse(
+            uid = created_dataset.uid,
+            name = created_dataset.name
+        )
+    
+    def _parse_csv_enum(self, value_str: str | None, enum_class) -> list[str] | None:
+        """Helper to parse a comma-separated string into a list of valid enum values."""
+        if not value_str:
+            return None
+        allowed = {e.value for e in enum_class}
+        parsed = [v.strip() for v in value_str.split(",") if v.strip() in allowed]
+        return parsed if parsed else None
+
+    async def get_all_dataset(self, query_params: DatasetFilter) -> tuple[list[DatasetResponse], PaginationResponse | None]:
+        # Whitelist of allowed sortable columns
+        allowed_order_by = {"created_at", "name", "status"}
+        allowed_order = {"asc", "desc"}
+
+        # Sanitize and set default 'order_by' and 'order'
+        order_by = query_params.order_by if query_params.order_by in allowed_order_by else "created_at"
+        order = query_params.order if query_params.order.lower() in allowed_order else "desc"
+
+        safe_filters = {
+            "limit": query_params.limit,
+            "offset": query_params.offset,
+            "order": order,
+            "order_by": order_by,
+            "status": self._parse_csv_enum(query_params.status, Status),
+            "resolution": self._parse_csv_enum(query_params.resolution, InputResolution),
+            "et_source": self._parse_csv_enum(query_params.et_source, ETSource),
+            "search": query_params.search.strip() if query_params.search else None
+        }
+
+        # Sanitize filter view
+        allowed_view = {'overview'}
+        view = query_params.view if query_params.view in allowed_view else 'overview'
+
+
+        total_items = await self.dataset_repository.count_by_filter(safe_filters)
+        datasets = await self.dataset_repository.select_by_filter(safe_filters)
+        
+        # Use model_validate to convert SQLAlchemy models to Pydantic schemas,
+        # handling date ranges which might need special logic or direct mapping depending on how DatasetResponse is defined.
+        # In dataset_response.py, DateRange has start/end strings.
+        response_items = []
+        for ds in datasets:
+            ds_dict = ds.__dict__
+            ds_dict["resolution"] = ds.input_resolution
+            ds_dict["et_source"] = ds.et_source_type
+            ds_dict["date_range"] = {
+                "start": ds.start_date.isoformat() if ds.start_date else "",
+                "end": ds.end_date.isoformat() if ds.end_date else ""
+            }
+            response_items.append(DatasetResponse.model_validate(ds_dict))
+            
+        limit = query_params.limit if query_params.limit > 0 else 10
+        total_pages = math.ceil(total_items / limit) if total_items > 0 else 1
+        
+        meta = PaginationResponse(
+            page = query_params.page,
+            page_size = limit,
+            total_pages = total_pages,
+            total_results = total_items
+        )
+        return response_items, meta
+
+    async def show_dataset(self, uid: uuid.UUID) -> DatasetDetailResponse:
+        row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)
+        if not row:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Dataset not found")
+        
+        dataset, basin = row
+
+        # get timeseries
+        timeseries_records = await self.dataset_repository.get_timeseries_by_dataset_uid(uid)
+
+        # map timeseries
+        mapped_timeseries = []
+        for ts in timeseries_records:
+            mapped_timeseries.append({
+                "date": ts.date.isoformat() if ts.date else "",
+                "rainfall": ts.rainfall_in_mm,
+                "et": ts.evapotranspiration_in_mm,
+                "temperature": ts.temperature_avg,
+                "observed_discharge": ts.observed_discharge_q,
+                "status": ts.status
+            })
+
+        response_dict = {
+            "uid": dataset.uid,
+            "name": dataset.name,
+            "et_source": dataset.et_source_type,
+            "date_range": {
+                "start": dataset.start_date.isoformat() if dataset.start_date else "",
+                "end": dataset.end_date.isoformat() if dataset.end_date else ""
+            },
+            "resolution": dataset.input_resolution,
+            "status": dataset.status,
+            "basin": {
+                "uid": basin.uid,
+                "name": basin.name
+            },
+            "timeseries": mapped_timeseries
+        }
+
+        return DatasetDetailResponse.model_validate(response_dict)

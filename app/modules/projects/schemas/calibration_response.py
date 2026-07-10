@@ -30,6 +30,7 @@ class ParameterChangeData(BaseModel):
         coerce_numbers_to_str = True
     )
     
+    key: str | None = None
     previous: Decimal
     calibrated: Decimal
 
@@ -61,4 +62,4 @@ class CalibrationListResponse(BaseModel):
     
     uid: uuid.UUID
     name: str
-    parameter_change: ParameterChangeResponse
+    parameter_change: list[ParameterChangeData]
