@@ -14,7 +14,7 @@ class DatasetTimeSeriesInputHistory(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
     dataset_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.uid", ondelete="CASCADE"), index=True, nullable=False)
-    timeseries_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("dataset_time_series.uid", ondelete="CASCADE"), index=True, nullable=False)
+    timeseries_uid: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("dataset_time_series.uid", ondelete="CASCADE"), index=True, nullable=True)
 
     input_type: Mapped[str] = mapped_column(String(50), nullable=False, default="upsert") # add, update, upsert
     input_source: Mapped[str] = mapped_column(String(50), nullable=False, default="upload") # form, upload

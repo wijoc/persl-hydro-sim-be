@@ -2,7 +2,7 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 
-from app.core.schemas.api_response import ApiError
+from app.core.schemas.api_response import ApiError, ApiNotFound
 from app.core.message_i18n import message
 
 
@@ -13,8 +13,16 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     How it works:
     - When a service raises `raise HTTPException(status_code=404, detail="Not found")`,
       FastAPI catches it and calls this handler.
-    - We format it into our standard `ApiError` response shape.
+    - We format it into our standard `ApiError` response shape, or `ApiNotFound` for 404.
     """
+    if exc.status_code == 404:
+        return JSONResponse(
+            status_code = exc.status_code,
+            content = ApiNotFound(
+                message = exc.detail if exc.detail and exc.detail != "Not Found" else message("general.not_found"),
+            ).model_dump(by_alias = True),
+        )
+
     return JSONResponse(
         status_code = exc.status_code,
         content = ApiError(
