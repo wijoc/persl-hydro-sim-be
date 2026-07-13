@@ -9,14 +9,14 @@ from app.dependencies.database import get_db
 from app.core.message_i18n import message
 from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 
-from app.modules.dataset.dataset_service import DatasetService
-from app.modules.dataset.dataset_repository import DatasetRepository
-from app.modules.dataset.dataset_timeseries_service import DatasetTimeseriesService
+from app.modules.datasets.dataset_service import DatasetService
+from app.modules.datasets.dataset_repository import DatasetRepository
+from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
 
-from app.modules.dataset.schemas.dataset_request import DatasetFilter
-from app.modules.dataset.schemas.dataset_response import DatasetResponse, DatasetDetailResponse
-from app.modules.dataset.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
-from app.modules.dataset.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
+from app.modules.datasets.schemas.dataset_request import DatasetFilter
+from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetDetailResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
+from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
 from app.shared.schemas import PaginationResponse
 
 router = APIRouter(prefix = "/datasets", tags = ["Dataset"])

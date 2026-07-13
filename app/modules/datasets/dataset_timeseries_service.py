@@ -8,10 +8,10 @@ from fastapi import HTTPException, status, UploadFile
 from app.core.message_i18n import message
 
 from app.models.dataset import Dataset
-from app.modules.dataset.dataset_repository import DatasetRepository
-from app.modules.dataset.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
-from app.modules.dataset.schemas.dataset_response import DatasetDetailResponse
-from app.modules.dataset.schemas.dataset_enums import Status, NormalizationMode
+from app.modules.datasets.dataset_repository import DatasetRepository
+from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
+from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
+from app.modules.datasets.schemas.dataset_data import Status, NormalizationMode
 
 
 class DatasetTimeseriesService:

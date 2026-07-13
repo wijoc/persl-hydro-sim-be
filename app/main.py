@@ -8,7 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.modules.users.user_router import router as user_router
 from app.modules.basins.basin_router import router as basin_router
 from app.modules.projects.project_router import router as project_router
-from app.modules.dataset.dataset_router import router as dataset_router
+from app.modules.datasets.dataset_router import router as dataset_router
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.exceptions import (

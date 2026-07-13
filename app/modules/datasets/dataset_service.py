@@ -1,5 +1,5 @@
-from app.modules.dataset.schemas.dataset_enums import NormalizationMode
-from app.modules.dataset.schemas.dataset_response import DatasetDetailResponse
+from app.modules.datasets.schemas.dataset_data import NormalizationMode
+from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
 import uuid
 from fastapi import HTTPException, status
 
@@ -9,20 +9,20 @@ from decimal import Decimal
 
 from app.core.message_i18n import message
 
-from app.modules.dataset.dataset_repository import DatasetRepository
+from app.modules.datasets.dataset_repository import DatasetRepository
 
-from app.modules.dataset.schemas.dataset_request import DatasetFilter
-from app.modules.dataset.schemas.dataset_response import DatasetResponse
-from app.modules.dataset.schemas.dataset_enums import Status, ETSource, InputResolution
+from app.modules.datasets.schemas.dataset_request import DatasetFilter
+from app.modules.datasets.schemas.dataset_response import DatasetResponse
+from app.modules.datasets.schemas.dataset_data import Status, ETSource, InputResolution
 
 from app.shared.schemas import PaginationResponse
 
 import logging
 import math
-from app.modules.dataset.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
 from app.models.dataset import Dataset
-from app.modules.dataset.dataset_timeseries_service import DatasetTimeseriesService
-from app.modules.dataset.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
+from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
+from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
 
 from app.modules.basins.basin_repository import BasinRepository
 
