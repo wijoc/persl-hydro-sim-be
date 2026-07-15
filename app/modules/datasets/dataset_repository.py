@@ -153,3 +153,85 @@ class DatasetRepository:
         result = await self.db.execute(stmt)
         await self.db.commit()
         return result.rowcount > 0
+
+    async def get_dataset_with_basin_by_uid(self, uid: uuid.UUID) -> Dataset | None:
+        stmt = (
+            select(Dataset, Basin.elevation, Basin.center_latitude)
+            .outerjoin(Basin, Dataset.basin_uid == Basin.uid)
+            .where(Dataset.uid == uid, Dataset.deleted_at.is_(None))
+        )
+        result = await self.db.execute(stmt)
+        row = result.first()
+        
+        if not row:
+            return None
+            
+        dataset = row[0]
+        dataset.basin_elevation = row[1]
+        dataset.basin_center_latitude = row[2]
+        return dataset
+
+    async def update_status(self, dataset_uid: uuid.UUID, status: str) -> bool:
+        return await self.update_dataset_status(dataset_uid, status)
+
+    async def insert_penman_data(self, dataset_uid: uuid.UUID, penman_data: dict):
+        from app.models.dataset_penman_result import DatasetPenmanResult
+        
+        # Clear existing penman results for this dataset
+        await self.db.execute(delete(DatasetPenmanResult).where(DatasetPenmanResult.dataset_uid == dataset_uid))
+        
+        objects_to_insert = []
+        for date, data in penman_data.items():
+            objects_to_insert.append(
+                DatasetPenmanResult(
+                    uid = uuid.uuid7(),
+                    dataset_uid = dataset_uid,
+                    result_date = date,
+                    periode_index = data.get('periode_index', 1),
+                    result_saturation_vapor_pressure = data.get('saturation_vapor_pressure'),
+                    result_actual_vapor_pressure = data.get('actual_vapor_pressure'),
+                    result_solar_declination_angle = data.get('solar_declanation_angle'),
+                    result_sunset_hour_angle = data.get('sunset_hour_angle'),
+                    result_extraterrestrial_radiation = data.get('extraterrestrial_radiation'),
+                    result_solar_radiation = data.get('solar_radiation'),
+                    result_sun_shine_hours = data.get('sun_shine_hours'),
+                    result_net_solar_radiation = data.get('net_solar_radiation'),
+                    result_net_short_wave_radiation = data.get('net_shortwave_radiation'),
+                    result_clear_sky_radiation = data.get('clear_sky_radiation'),
+                    result_net_longwave_radiation = data.get('net_longwave_radiation')
+                )
+            )
+        
+        if objects_to_insert:
+            self.db.add_all(objects_to_insert)
+            
+        await self.db.commit()
+
+    async def insert_normalized_aggregated_data(self, dataset_uid: uuid.UUID, normalized_data: dict):
+        from app.models.normalized_time_series import NormalizedTimeSeries
+        
+        # Clear existing normalized data for this dataset
+        await self.db.execute(delete(NormalizedTimeSeries).where(NormalizedTimeSeries.dataset_uid == dataset_uid))
+        
+        objects_to_insert = []
+        for resolution, aggr_data in normalized_data.items():
+            for month_key, periods in aggr_data.items():
+                for p_idx, data in periods.items():
+                    objects_to_insert.append(
+                        NormalizedTimeSeries(
+                            uid = uuid.uuid7(),
+                            dataset_uid = dataset_uid,
+                            date = data['date'],
+                            periode_index = data['period_index'],
+                            # resolution = resolution.value if hasattr(resolution, 'value') else resolution,
+                            rainy_days = data['rainyday'],
+                            rainfall_in_mm = data['rainfall'],
+                            evapotranspiration_in_mm = data['evapotranspiration'],
+                            observed_discharge_q = data['observed_discharge_avg']
+                        )
+                    )
+        
+        if objects_to_insert:
+            self.db.add_all(objects_to_insert)
+            
+        await self.db.commit()

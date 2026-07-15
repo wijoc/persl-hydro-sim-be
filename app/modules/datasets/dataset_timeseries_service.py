@@ -11,7 +11,7 @@ from app.models.dataset import Dataset
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
 from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
-from app.modules.datasets.schemas.dataset_data import Status, NormalizationMode
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode
 
 
 class DatasetTimeseriesService:
@@ -27,14 +27,14 @@ class DatasetTimeseriesService:
         """Return the next dataset status based on file-upload validation results."""
         if is_all_rows_valid and is_all_data_inputted:
             if normalization_mode == NormalizationMode.AUTOMATIC.value:
-                return Status.ON_QUEUE_NORMALIZATION.value
+                return DatasetStatus.ON_QUEUE_NORMALIZATION.value
             elif normalization_mode == NormalizationMode.MANUAL.value:
-                return Status.PENDING.value
+                return DatasetStatus.PENDING.value
         elif is_all_rows_valid:
             # All rows parsed correctly but some were not written — partial upload
-            return Status.ON_QUEUE_VALIDATION.value
+            return DatasetStatus.ON_QUEUE_VALIDATION.value
         # One or more rows are invalid — stay in draft until corrected
-        return Status.DRAFT.value
+        return DatasetStatus.DRAFT.value
 
     async def _show_dataset(self, uid: uuid.UUID) -> DatasetDetailResponse:
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)

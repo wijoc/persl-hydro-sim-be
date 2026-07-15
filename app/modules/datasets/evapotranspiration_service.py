@@ -1,0 +1,687 @@
+from typing import List
+from app.models.dataset_time_series import Timeseries
+from decimal import Decimal
+import uuid
+import math
+
+from app.modules.datasets.schemas.dataset_data import ETSource, DatasetStatus, InputResolution
+
+from app.modules.basins.basin_repository import BasinRepository
+from app.modules.datasets.dataset_repository import DatasetRepository
+
+
+class EvapotranspirationService :
+    def __init__(self, dataset_repository: DatasetRepository, basin_repository: BasinRepository):
+        self.dataset_repository = dataset_repository
+        self.basin_repository = basin_repository
+
+    async def run_normalization(self, dataset_uid: uuid.UUID):
+        # get dataset
+        dataset = await self.dataset_repository.get_dataset_with_basin_by_uid(dataset_uid)
+        if not dataset:
+            raise Exception("Dataset not found")
+        elif dataset and dataset.status != DatasetStatus.ON_QUEUE_NORMALIZATION:
+            raise Exception("Dataset is not yet available for normalization, please validate dataset first!")
+        
+        # update dataset status
+        await self.dataset_repository.update_status(dataset_uid, DatasetStatus.NORMALIZING)
+
+        # Get inputted timeseries_by_dataset_uid
+        timeseries = await self.dataset_repository.get_timeseries_by_dataset_uid(dataset_uid)
+
+        # Prepare Variable to hold normalized data
+        normalized_data = {}
+        penman_data = {}
+        
+        # Loop timeseries 
+        for timeserie in timeseries:
+            # Check what data set et_source
+            if dataset.et_source == ETSource.PENMAN_MONTEITH or dataset.et_source == ETSource.PENMAN_MOD:
+                # Calculate Geographical Data
+                row_geo_data = await self.calc_geographical_per_processor(dataset, timeserie)
+
+                # Calculate ET Potential
+                if dataset.et_source == ETSource.PENMAN_MONTEITH:
+                    row_pet_data = await self.calc_pet_penman_monteith(dataset, timeserie, row_geo_data)
+                elif dataset.et_source == ETSource.PENMAN_MOD:
+                    row_pet_data = await self.calc_pet_penman_modifikasi(dataset, timeserie, row_geo_data)
+
+                # Cache geo data to insert
+                penman_data[timeserie.date] = row_geo_data
+                penman_data[timeserie.date]['et_potensial'] = row_pet_data
+                penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
+            else :
+                # manual ET 
+                if timeserie.date not in penman_data:
+                    penman_data[timeserie.date] = {}
+                penman_data[timeserie.date]['et_potensial'] = timeserie.evapotranspiration_in_mm or 0
+                penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
+
+
+        # Aggregate Data based on dataset resolution
+        normalized_data = await self.aggregate_data(timeseries, penman_data, dataset.resolution)
+
+        # insert penman data
+        await self.dataset_repository.insert_penman_data(dataset_uid, penman_data)
+
+        # insert normalized-aggregated data
+        await self.dataset_repository.insert_normalized_aggregated_data(dataset_uid, normalized_data)
+
+        # update dataset status
+        await self.dataset_repository.update_status(dataset_uid, DatasetStatus.NORMALIZED)
+        
+    # Calculate Geo pre-processor
+    # 
+    # Step-by-step Calculation :
+    # Saturation Vapor Pressure (es)
+    # Actual Vapor Pressure (ea)
+    # Solar Declination Angle (delta)
+    # Sunset Hour Angle (ws)
+    # Extraterrestrial Radiation (Ra)
+    # Convert Solar Radiation (Rs) Sun Shine Hours (n)
+    # Net Solar Radiation
+        # Net ShortWave Radiation (Rns)
+        # Clear-sky Radiation (Rso)
+        # Net Longwave Radiation (Rnl)
+        # Final Net Radiation (Rn)
+    # Wind Speed Logarithmic Scaling (u)
+    async def calc_geographical_per_processor(self, dataset, timeserie) -> dict:
+        # Calc Saturation Vapor Pressure (es)
+        saturation_vapor_pressure = self.calc_saturation_vapor_pressure(timeserie)
+        
+        # Calc Actual Vapor Pressure (ea)
+        actual_vapor_pressure = self.calc_actual_vapor_pressure(saturation_vapor_pressure, timeserie)
+
+        # Calc Solar Declination Angle (delta)
+        solar_declanation_angle = self.calc_solar_declanation_angle(timeserie)
+
+        # Sunset Hour Angle (ws)
+        sunset_hour_angle = self.calc_sunset_hour_angle(dataset, solar_declanation_angle)
+
+        # Extraterrestrial Radiation (Ra)
+        extraterrestrial_radiation = self.calc_extraterrestrial_radiation(dataset, solar_declanation_angle)
+
+        # Convert Solar Radiation (Rs) Sun Shine Hours (n)
+        sun_shine_hours = self.calc_sunshine_hours(dataset, extraterrestrial_radiation)
+
+        # Calculate Net Radiation
+        pre_processor_data = {
+            "actual_vapor_pressure" : actual_vapor_pressure,
+            "solar_declanation_angle" : solar_declanation_angle,
+            "extraterrestrial_radiation" : extraterrestrial_radiation,
+        }
+        net_radiation = self.calc_net_radiation(dataset, timeserie, pre_processor_data)
+
+        # windspeed logarithmic scalling
+        windspeed_logarithmic_scalling = self.calc_wind_speed_logarithmic_scalling(timeserie)
+
+        return {
+            "actual_vapor_pressure" : actual_vapor_pressure,
+            "saturation_vapor_pressure" : saturation_vapor_pressure,
+            "solar_declanation_angle" : solar_declanation_angle,
+            "sunset_hour_angle" : sunset_hour_angle,
+            "extraterrestrial_radiation" : extraterrestrial_radiation,
+            "sun_shine_hours" : sun_shine_hours,
+            "net_radiation" : net_radiation,
+            "windspeed_logarithmic_scalling" : windspeed_logarithmic_scalling
+        }
+
+
+    async def calc_pet_penman_monteith(self, dataset, timeserie, pre_processor_data: dict):
+        # Formula
+        # ET0 = (0.408 * delta * (Rn - G) + gamma * (900 / (T + 273))) * (1 / (delta + gamma * (u2 + 0.33))) where u2 is wind speed in m/s
+        # where :
+        # ET0 = reference evapotranspiration (mm/day)
+        # Rn = net radiation at the crop surface (MJ/m2/day)
+        # G = soil heat flux density (MJ/m2/day)
+        # T = mean daily air temperature (°C)
+        # u2 = wind speed at 2 m above the ground (m/s)
+        # delta = slope of the vapor pressure curve at the mean air temperature (kPa/°C)
+        # gamma = psychrometric constant (kPa/°C)
+
+        # Get G (soil heat flux density)
+        # TODO : get from settings
+        soil_heat_flux_density = Decimal(0)
+
+        # Get actual vapor pressure from pre-processor data (ea)
+        actual_vapor_pressure = pre_processor_data['actual_vapor_pressure']
+
+        # Get saturation vapor pressure from pre-processor data (es)
+        saturation_vapor_pressure = pre_processor_data['saturation_vapor_pressure']
+        
+        # get net radiation from pre-processor data
+        net_radiation = pre_processor_data['net_radiation']
+        
+        # get temperature from timeserie
+        if timeserie.temperature_min and timeserie.temperature_max :
+            temperature = (timeserie.temperature_min + timeserie.temperature_max) / 2
+        else:
+            temperature = timeserie.temperature_avg
+        
+        # get delta from pre-processor data
+        # Formula : 
+        # delta = (4098 * es) / (T + 237.3)^2 
+        # where : 
+        # es = saturation vapor pressure (kPa)
+        # T = mean daily air temperature (°C)
+        delta = (Decimal(4098) * saturation_vapor_pressure) / ((temperature + Decimal(237.3)) ** 2)
+        
+        # get gamma from pre-processor data
+        # Formula : 
+        # gamma = (Cp * P) / (lambda * 0.622)
+        # where :
+        # Cp = specific heat of air at constant pressure (MJ/kg/°C)
+        # P = atmospheric pressure (kPa)
+        # lambda = latent heat of vaporization (MJ/kg)
+        # or
+        # gamma = Shortcut Constant x P
+        # where :
+        # Shortcut Constant = Cp / (lambda * epsilon) or fixed constant 0.000665 (kPa/°C)
+        # Cp = specific heat of air at constant pressure (1.013 MJ/kg/°C)
+        # P = atmospheric pressure (kPa) at sea level
+        # lambda = latent heat of vaporization (2.45 MJ/kg)
+        # epsilon = ratio of the molecular weight of water vapor to the molecular weight of dry air (0.622)
+        # TODO : get shortcur_constant from settings
+        shortcut_constant = Decimal('0.000665')
+
+        # Get Atmospheric Pressure
+        if timeserie.pressure_min and timeserie.pressure_max :
+            atmosphere_pressure = (timeserie.pressure_min + timeserie.pressure_max) / 2
+        else:
+            atmosphere_pressure = timeserie.pressure_avg
+
+        # If pressure is empty
+        if not atmosphere_pressure:
+            # Get elevation
+            elevation = dataset.basin_elevation
+
+            # Pressure = 101.3 * ((293 - 0.0065 * elevation) / 293) ^ 5.26
+            atmosphere_pressure = 101.3 * ((293 - 0.0065 * elevation) / 293) ** 5.26
+
+        gamma = shortcut_constant * atmosphere_pressure
+        
+        # get u2 from pre-processor data (u2)
+        windspeed_logarithmic_scalling = pre_processor_data['windspeed_logarithmic_scalling']
+        
+        # Calculate evapotranspiration potential (ETo)
+        evapotranspiration_potential = (Decimal(0.408) * delta * (net_radiation - soil_heat_flux_density) + gamma * (900 / (temperature + Decimal(273)))) * (Decimal(1) / (delta + gamma * (windspeed_logarithmic_scalling + Decimal(0.33))))
+        
+        return evapotranspiration_potential
+
+        
+    async def calc_pet_penman_modifikasi(self, dataset, timeserie, pre_processor_data: dict):
+        # Formula :
+        # ET0 = c * (W * Rn + (1 - W) * f(u) * (ea - ed))
+        # where :
+        # c = adjustment factor (depends on the method, typically 1.0 for Penman-Monteith)
+        # W = weighting factor for net radiation (depends on the method)
+        # Rn = net radiation (MJ/m2/day) but converted to mm/day
+        # f(u) = wind function (depends on the method)
+        # ea = saturation vapor pressure in milibar
+        # ed = actual vapor pressure in milibar
+        
+        # Get c (adjustment factor)
+        # TODO : set this from setting
+        correction_factor = Decimal(1.00)
+
+        # get delta and gamma from helper function
+        delta = self.calc_delta(dataset, timeserie, pre_processor_data)
+        gamma = self.calc_gamma(dataset, timeserie)
+        
+        # calculate delta and gamma in mbar 
+        delta_mbar = 10 * delta
+        gamma_mbar = 10 * gamma
+
+        # Calculate W 
+        # Formula : W = 0.408 * delta / (delta + gamma)
+        W = 0.408 * delta_mbar / (delta_mbar + gamma_mbar)
+        
+        # get u2 from pre-processor data (u2)
+        windspeed_logarithmic_scalling = pre_processor_data['windspeed_logarithmic_scalling']
+
+        # get actual vapor pressure in milibar (ed)
+        actual_vapor_pressure = pre_processor_data['actual_vapor_pressure']
+        actual_vapor_pressure_milibar = actual_vapor_pressure * 10
+
+        # get saturation vapor pressure in milibar (ea)
+        saturation_vapor_pressure = pre_processor_data['saturation_vapor_pressure']
+        saturation_vapor_pressure_milibar = saturation_vapor_pressure * 10
+        
+        # get net radiation and convert to mm/day (Rn)
+        net_radiation = pre_processor_data['net_radiation']
+        net_radiation = net_radiation / 2.45 
+
+        # calculate function windspeed
+        # Formula :
+        # f(u) = (u2 + 0.33) / 24.6
+        # or : f(u) = The Aerodynamic Roughness Multiplier * (The Static Buoyancy Constant + The Wind Sensitivity Scaling Factor * u2)
+        # where :
+        # The Aerodynamic Roughness Multiplier = 0.27
+        # The Static Buoyancy Constant = 1
+        # The Wind Sensitivity Scaling Factor = 0.01
+        # u2 = wind speed at 2 m above the ground (m/s)
+        # TODO : set The Aerodynamic Roughness Multiplier, The Static Buoyancy Constant, The Wind Sensitivity Scaling Factor from setting
+        aerodynamic_roughness_multiplier = Decimal(0.27)
+        static_buoyancy_constant = Decimal(1)
+        wind_sensitivity_scaling_factor = Decimal(0.01)
+
+        function_windspeed = aerodynamic_roughness_multiplier * (static_buoyancy_constant + wind_sensitivity_scaling_factor * windspeed_logarithmic_scalling)
+
+        # Calculate Penman-Modifikasi Evapotranspiration
+        evapotranspiration = correction_factor * (W * net_radiation + (1 - W) * function_windspeed * (saturation_vapor_pressure_milibar - actual_vapor_pressure_milibar))
+        
+        return evapotranspiration
+
+
+    def calc_delta(self, dataset, timeserie, pre_processor_data) -> Decimal:
+        # Get saturation vapor pressure from pre-processor data (es)
+        saturation_vapor_pressure = pre_processor_data['saturation_vapor_pressure']
+        
+        # get temperature from timeserie
+        if timeserie.temperature_min and timeserie.temperature_max :
+            temperature = (timeserie.temperature_min + timeserie.temperature_max) / 2
+        else:
+            temperature = timeserie.temperature_avg
+        
+        # get delta from pre-processor data
+        # Formula : 
+        # delta = (4098 * es) / (T + 237.3)^2 
+        # where : 
+        # es = saturation vapor pressure (kPa)
+        # T = mean daily air temperature (°C)
+        delta = (Decimal(4098) * saturation_vapor_pressure) / ((temperature + Decimal(237.3)) ** 2)
+
+        return delta
+
+
+    def calc_gamma(self, dataset, timeserie) -> Decimal:
+        # get gamma from pre-processor data
+        # Formula : 
+        # gamma = (Cp * P) / (lambda * 0.622)
+        # where :
+        # Cp = specific heat of air at constant pressure (MJ/kg/°C)
+        # P = atmospheric pressure (kPa)
+        # lambda = latent heat of vaporization (MJ/kg)
+        # or
+        # gamma = Shortcut Constant x P
+        # where :
+        # Shortcut Constant = Cp / (lambda * epsilon) or fixed constant 0.000665 (kPa/°C)
+        # Cp = specific heat of air at constant pressure (1.013 MJ/kg/°C)
+        # P = atmospheric pressure (kPa) at sea level
+        # lambda = latent heat of vaporization (2.45 MJ/kg)
+        # epsilon = ratio of the molecular weight of water vapor to the molecular weight of dry air (0.622)
+        # TODO : get shortcur_constant from settings
+        shortcut_constant = Decimal('0.000665')
+
+        # Get Atmospheric Pressure
+        if timeserie.pressure_min and timeserie.pressure_max :
+            atmosphere_pressure = (timeserie.pressure_min + timeserie.pressure_max) / 2
+        else:
+            atmosphere_pressure = timeserie.pressure_avg
+
+        # If pressure is empty
+        if not atmosphere_pressure:
+            # Get elevation
+            elevation = dataset.basin_elevation
+
+            # Pressure = 101.3 * ((293 - 0.0065 * elevation) / 293) ^ 5.26
+            atmosphere_pressure = 101.3 * ((293 - 0.0065 * elevation) / 293) ** 5.26
+
+        gamma = shortcut_constant * atmosphere_pressure
+
+        return gamma
+
+
+    def calc_saturation_vapor_pressure(self, timeserie) -> Decimal:
+        # Formula : 
+        # es = tenten equation * exp (latent heat coefficient * T / (T + Temperature shift factor)) 
+        # where :
+        # es = saturation vapor pressure (kPa)
+        # T = air temperature (°C)
+        # latent heat coefficient = 17.27
+        # Temperature shift factor = 237.3
+        # tenten equation = 0.6108
+        
+        # Get Air Temperature
+        if timeserie.temperature_min and timeserie.temperature_max :
+            saturation_vapor_pressure_min = Decimal(0.6108) * math.exp((Decimal(17.27) * timeserie.temperature_min) / (timeserie.temperature_min + Decimal(237.3)))
+            saturation_vapor_pressure_max = Decimal(0.6108) * math.exp((Decimal(17.27) * timeserie.temperature_max) / (timeserie.temperature_max + Decimal(237.3)))
+            saturation_vapor_pressure = (saturation_vapor_pressure_min + saturation_vapor_pressure_max) / 2
+        else:
+            temperature = timeserie.temperature_avg
+            saturation_vapor_pressure = Decimal(0.6108) * math.exp((Decimal(17.27) * temperature) / (temperature + Decimal(237.3)))
+            
+        return saturation_vapor_pressure
+
+
+    def calc_actual_vapor_pressure(self, saturation_vapor_pressure: Decimal, timeserie) -> Decimal:
+        # Formula : 
+        # ea = es * (RH / 100)
+        # where :
+        # es = saturation vapor pressure
+        # RH = relative humidity (%)
+        
+        # Get Relative Humidity
+        if timeserie.humidity_min and timeserie.humidity_max :
+            actual_vapor_pressure_min = saturation_vapor_pressure * (timeserie.humidity_min / 100)
+            actual_vapor_pressure_max = saturation_vapor_pressure * (timeserie.humidity_max / 100)
+            actual_vapor_pressure = (actual_vapor_pressure_min + actual_vapor_pressure_max) / 2
+        else:
+            actual_vapor_pressure = saturation_vapor_pressure * (timeserie.humidity_avg / 100)
+            
+        return actual_vapor_pressure
+        
+
+    def calc_solar_declanation_angle(self, timeserie) -> Decimal:
+        # Formula : 
+        # delta = 0.409 * sin (2*PI * (J - 284) / 365)
+        # where :
+        # J = day of the year (1 - 365)
+        # 
+
+        day_of_year = timeserie.date.timetuple().tm_yday
+        solar_declanation_angle = Decimal(0.409) * math.sin((Decimal(2) * math.pi * (day_of_year - 284)) / 365)
+        return solar_declanation_angle
+
+
+    def calc_sunset_hour_angle(self, dataset, solar_declanation_angle) -> Decimal:
+        # Formula : 
+        # ws = arccos (-tan(phi) * tan(delta))
+        # where :
+        # phi = latitude (radian)
+        # delta = solar declanation angle (radian)
+        
+        # Get basin latitude
+        latitude = dataset.basin_center_latitude
+        
+        # Convert latitude to radian
+        radian_latitude = math.radians(latitude)
+
+        # Calculate sunset hour angle
+        sunset_hour_angle = math.acos(-math.tan(radian_latitude) * math.tan(solar_declanation_angle))
+
+        return sunset_hour_angle
+
+
+    def calc_extraterrestrial_radiation(self, dataset, timeserie, solar_declanation_angle: Decimal, sunset_hour_angle: Decimal) -> Decimal:
+        # Formula : 
+        # Ra = (24 * 60 / PI) * (Gsc * (dr * (ws * sin(phi) * sin(delta)) + cos(phi) * cos(delta) * sin(ws)))
+        # where :
+        # Gsc = solar constant (MJ/m2/min)
+        # dr = inverse relative distance Earth-Sun
+        # ws = sunset hour angle (radian)
+        # phi = latitude (radian)
+        # delta = solar declanation angle (radian)
+        
+        # Get solar constant
+        solar_constant = Decimal(0.0820)
+        
+        # Get inverse relative distance Earth-Sun
+        day_of_year = timeserie.date.timetuple().tm_yday
+        inverse_relative_distance_earth_sun = 1 + Decimal(0.033) * math.cos((Decimal(2) * math.pi * day_of_year) / 365)
+
+        # Get basin latitude
+        latitude = dataset.basin_center_latitude
+        
+        # Convert latitude to radian
+        radian_latitude = math.radians(latitude)
+        
+        # Calculate extraterrestrial radiation
+        extraterrestrial_radiation = (24 * 60 / math.pi) * (solar_constant * (inverse_relative_distance_earth_sun * ((sunset_hour_angle * math.sin(radian_latitude) * math.sin(solar_declanation_angle)) + math.cos(radian_latitude) * math.cos(solar_declanation_angle) * math.sin(sunset_hour_angle))))
+        
+        return extraterrestrial_radiation
+        
+
+    def calc_wind_speed_logarithmic_scalling(self, timeserie) -> Decimal:
+        # Formula
+        # u2 = (u1 * 4.87) / (67.8 * z2 - 5.42)
+        
+        # Get wind speed
+        wind_speed = timeserie.wind_speed
+        
+        # Get wind speed height
+        wind_speed_height = timeserie.wind_speed_height
+
+        if wind_speed_height <= 0.08:
+            raise ValueError("Measurement height must be greater than 0.08 m.")
+        
+        # Calculate wind speed logarithmic scalling
+        wind_speed_logarithmic_scalling = (wind_speed * Decimal(4.87)) / (Decimal(67.8) * wind_speed_height - Decimal(5.42))
+
+        return wind_speed_logarithmic_scalling
+        
+
+    def calc_sunshine_hours (self, timeserie, extraterrestrial_radiation: Decimal) -> Decimal:
+        # Formula : 
+        # n = ((Rs / Ra) - as) / bs
+        # where :
+        # n = sunshine hours
+        # Rs = solar radiation
+        # Ra = extraterrestrial radiation
+        # as, bs = regression constant
+        
+        # Get solar radiation
+        if timeserie.solar_radiation_min and timeserie.solar_radiation_max :
+            solar_radiation = (timeserie.solar_radiation_min + timeserie.solar_radiation_max) / 2
+        else:
+            solar_radiation = timeserie.solar_radiation
+
+        # Get regression constant from setting
+        # TODO : Get regression constant from setting
+        regression_constant = {
+            'as': Decimal(0.25),
+            'bs': Decimal(0.50)
+        }
+
+        # Calculate sunshine hours
+        sunshine_hours = ((solar_radiation / extraterrestrial_radiation) - regression_constant['as']) / regression_constant['bs']
+
+        return sunshine_hours
+    
+    
+    def calc_net_radiation(self, timeserie, pre_processor_data: dict) -> Decimal:
+        # Net ShortWave Radiation (Rns)
+        net_shortwave_radiation = self.calc_net_shortwave_radiation(timeserie, pre_processor_data['solar_declanation_angle'])
+
+        # Clear-sky Radiation (Rso)
+        clear_sky_radiation = self.calc_clear_sky_radiation(timeserie, pre_processor_data['solar_declanation_angle'])
+
+        # Net Longwave Radiation (Rnl)
+        pre_calc_radiation_data = {
+            "clear_sky_radiation" : clear_sky_radiation,
+            "actual_vapor_pressure" : pre_processor_data["actual_vapor_pressure"],
+        }
+        net_longwave_radiation = self.calc_net_longwave_radiation(timeserie, pre_calc_radiation_data)
+        
+        # Final Net Radiation (Rn)
+        final_net_radiation = net_shortwave_radiation - net_longwave_radiation
+        
+        return final_net_radiation
+
+
+    def calc_net_shortwave_radiation(self, timeserie) -> Decimal:
+        # Formula :
+        # Rns = (1 - albedo) * Rs
+        # where :
+        # Rns = net shortwave radiation (MJ/m2/day)
+        # Rs = solar radiation avg (MJ/m2/day)
+        # albedo = surface albedo (dimensionless), default indonesia albedo 0.23
+
+        # Get Albedo Value
+        # TODO : get indonesia albedo from setting
+        albedo = Decimal(0.23)
+
+        # Get Solar Radiation Avg
+        if timeserie.solar_radiation_min and timeserie.solar_radiation_max :
+            solar_radiation = (timeserie.solar_radiation_min + timeserie.solar_radiation_max) / 2
+        else:
+            solar_radiation = timeserie.solar_radiation
+
+        # Calculate Net Shortwave Radiation
+        net_shortwave_radiation = (Decimal(1) - albedo) * solar_radiation
+        
+        return net_shortwave_radiation     
+
+
+    def calc_clear_sky_radiation(self, extraterrestrial_radiation: Decimal) -> Decimal:
+        # Formula :
+        # Rso = (as + bs) * Ra
+        # where : 
+        # Rso = clear sky radiation (MJ/m2/day)
+        # Ra = extraterrestrial radiation (MJ/m2/day)
+        # as, bs = regression constant
+
+        # Get regression constant from setting
+        # TODO : Get regression constant from setting
+        regression_constant = {
+            'as': Decimal(0.25),
+            'bs': Decimal(0.50)
+        }
+
+        # Calculate Clear Sky Radiation
+        clear_sky_radiation = (regression_constant['as'] + regression_constant['bs'] * extraterrestrial_radiation)
+        
+        return clear_sky_radiation
+
+
+    def calc_net_longwave_radiation(self, timeserie, pre_calc_radiation_data: dict) -> Decimal:
+        # Formula :
+        # Rnl = sigma * (Tk_avg) * (0.34 - 0.14 * sqrt(ea)) * (1.35 * Rs/Rso - 0.35)
+        # where :
+        # Rnl = net longwave radiation (MJ/m2/day)
+        # sigma = stefan-boltzman constant (MJ/m2/day/K4)
+        # Tk_avg = mean air temperature (K / Kelvin)
+        # ea = actual vapor pressure (kPa)
+        # Rs = solar radiation (MJ/m2/day)
+        # Rso = clear sky radiation (MJ/m2/day)
+
+        # Get sigma / stefan-boltzman constant (MJ/m2/day/K4)
+        sigma = Decimal(4.903e-9)
+
+        # Get mean air temperature
+        if timeserie.temperature_min and timeserie.temperature_max :
+            # Convert temperature to Kelvin
+            temperature_kelvin_min = timeserie.temperature_min + 273.15
+            temperature_kelvin_max = timeserie.temperature_max + 273.15
+
+            temperature_kelvin = ((temperature_kelvin_min) ** 4 + (temperature_kelvin_max ** 4)) / 2
+
+        else:
+            # Convert temperature to Kelvin
+            if hasattr(timeserie, 'temperature_avg') and timeserie.temperature_avg is not None:
+                temperature_kelvin_avg = Decimal(timeserie.temperature_avg) + Decimal('273.15')
+            elif hasattr(timeserie, 'temperature') and timeserie.temperature is not None:
+                temperature_kelvin_avg = Decimal(timeserie.temperature) + Decimal('273.15')
+            else:
+                raise Exception("No temperature data found")
+
+            temperature_kelvin = temperature_kelvin_avg ** 4
+
+        # Get solar radiation avg
+        if timeserie.solar_radiation_min and timeserie.solar_radiation_max :
+            solar_radiation = (timeserie.solar_radiation_min + timeserie.solar_radiation_max) / 2
+        else:
+            solar_radiation = timeserie.solar_radiation
+
+        # Get Clear Sky Radiation
+        clear_sky_radiation = pre_calc_radiation_data['clear_sky_radiation']
+
+        # Get Actual Vapor Pressure
+        actual_vapor_pressure = pre_calc_radiation_data['actual_vapor_pressure']
+
+        # Calculate Net Longwave Radiation
+        net_longwave_radiation = sigma * temperature_kelvin * (Decimal(0.34) - Decimal(0.14) * math.sqrt(actual_vapor_pressure)) * (Decimal(1.35) * (solar_radiation / clear_sky_radiation) - Decimal(0.35))
+        
+        return net_longwave_radiation
+
+
+    async def aggregate_data(self, timeseries: List[Timeseries], penman_data: dict, result_resolution: str):
+        # Split by input resolution
+        if result_resolution == InputResolution.DAILY.value:
+            biweekly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
+            monthly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
+            
+            return {
+                InputResolution.BIWEEKLY: biweekly_normalized_data,
+                InputResolution.MONTHLY: monthly_normalized_data,
+            }
+        elif result_resolution == InputResolution.BIWEEKLY.value:
+            biweekly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
+            monthly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
+            
+            return {
+                InputResolution.BIWEEKLY: biweekly_normalized_data,
+                InputResolution.MONTHLY: monthly_normalized_data,
+            }
+        else:
+            monthly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
+            
+            return {
+                InputResolution.MONTHLY: monthly_normalized_data,
+            }
+    
+    async def aggregate_data_by_resolution(self, timeseries: List[Timeseries], penman_data: dict, output_resolution: str) -> dict:
+        aggregate_data = {}
+
+        # Loop timeseries
+        for timeserie in timeseries:
+            # Set Date Key
+            month = timeserie.date.month
+            year = timeserie.date.year
+            month_key = f"{year}-{month:02d}"
+
+            if month_key not in aggregate_data:
+                aggregate_data[month_key] = {}
+
+            if output_resolution == InputResolution.BIWEEKLY.value:
+                if timeserie.date.day <= 15:
+                    period_index = 1
+                    period_day_of_month = timeserie.date.replace(day=1)
+                else:
+                    period_index = 2 
+                    period_day_of_month = timeserie.date.replace(day = 16)
+            else:
+                period_index = 1
+                period_day_of_month = timeserie.date.replace(day = 1)
+
+            if period_index not in aggregate_data[month_key]:
+                aggregate_data[month_key][period_index] = {
+                    "date": period_day_of_month,
+                    "period_index": period_index,
+                    "rainfall": Decimal(0),
+                    "rainyday": 0,
+                    "evapotranspiration": Decimal(0),
+                    "observed_discharge_sum": Decimal(0),
+                    "observed_discharge_count": 0,
+                }
+            
+            # SUM Rainfall
+            aggregate_data[month_key][period_index]["rainfall"] += Decimal(str(timeserie.rainfall or 0))
+
+            # SUM Rainyday
+            if timeserie.rainfall and timeserie.rainfall > 0:
+                aggregate_data[month_key][period_index]["rainyday"] += 1
+
+            # SUM ET
+            if timeserie.date in penman_data and "et_potensial" in penman_data[timeserie.date]:
+                aggregate_data[month_key][period_index]["evapotranspiration"] += Decimal(str(penman_data[timeserie.date]["et_potensial"] or 0))
+
+            # AVG Obeserved Discharge
+            if hasattr(timeserie, 'observed_discharge') and timeserie.observed_discharge is not None:
+                aggregate_data[month_key][period_index]["observed_discharge_sum"] += Decimal(str(timeserie.observed_discharge))
+                aggregate_data[month_key][period_index]["observed_discharge_count"] += 1
+        
+        # Loop aggregate to get observed_discharge_avg
+        for m_key in aggregate_data:
+            for p_idx in aggregate_data[m_key]:
+                count = aggregate_data[m_key][p_idx]["observed_discharge_count"]
+                if count > 0:
+                    aggregate_data[m_key][p_idx]["observed_discharge_avg"] = (
+                        aggregate_data[m_key][p_idx]["observed_discharge_sum"] / Decimal(str(count))
+                    )
+                else:
+                    aggregate_data[m_key][p_idx]["observed_discharge_avg"] = Decimal(0)
+        
+        return aggregate_data
+    
+        

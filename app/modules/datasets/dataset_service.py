@@ -1,5 +1,3 @@
-from app.modules.datasets.schemas.dataset_data import NormalizationMode
-from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
 import uuid
 from fastapi import HTTPException, status
 
@@ -9,11 +7,13 @@ from decimal import Decimal
 
 from app.core.message_i18n import message
 
+from app.modules.datasets.schemas.dataset_data import NormalizationMode
+from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
 from app.modules.datasets.dataset_repository import DatasetRepository
 
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
 from app.modules.datasets.schemas.dataset_response import DatasetResponse
-from app.modules.datasets.schemas.dataset_data import Status, ETSource, InputResolution
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, ETSource, InputResolution
 
 from app.shared.schemas import PaginationResponse
 
@@ -50,7 +50,7 @@ class DatasetService:
             input_resolution = data.resolution,
             normalization_mode = data.normalization_mode,
             et_source_type = data.et_source,
-            status = Status.DRAFT.value
+            status = DatasetStatus.DRAFT.value
         )
         
         created_dataset = await self.dataset_repository.insert_dataset(dataset)

@@ -20,7 +20,15 @@ class DatasetPenmanResult(Base):
 
     result_saturation_vapor_pressure: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
     result_actual_vapor_pressure: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
-    result_net_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_solar_declination_angle: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_sunset_hour_angle: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_extraterrestrial_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_solar_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_sun_shine_hours: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_net_solar_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_net_short_wave_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_clear_sky_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    result_net_longwave_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
 
     validated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 

@@ -7,7 +7,7 @@ from pydantic.alias_generators import to_camel
 
 from app.modules.basins.schemas.basin_responses import BasinOptionResponse
 from app.shared.schemas import PaginationResponse, FormattedDatetime
-from app.modules.datasets.schemas.dataset_enums import ETSource, InputResolution, Status
+from app.modules.datasets.schemas.dataset_data import ETSource, InputResolution, Status
 
 
 class DateRange(BaseModel):

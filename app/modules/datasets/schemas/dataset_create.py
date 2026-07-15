@@ -10,8 +10,8 @@ from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, AliasChoices, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.modules.datasets.schemas.dataset_enums import NormalizationMode
-from app.modules.datasets.schemas.dataset_enums import ETSource
+from app.modules.datasets.schemas.dataset_data import NormalizationMode
+from app.modules.datasets.schemas.dataset_data import ETSource
 
 
 class DatasetCreateRequest(BaseModel):
