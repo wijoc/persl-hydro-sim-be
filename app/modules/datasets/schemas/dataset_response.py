@@ -7,7 +7,7 @@ from pydantic.alias_generators import to_camel
 
 from app.modules.basins.schemas.basin_responses import BasinOptionResponse
 from app.shared.schemas import PaginationResponse, FormattedDatetime
-from app.modules.datasets.schemas.dataset_data import ETSource, InputResolution, Status
+from app.modules.datasets.schemas.dataset_data import ETSource, InputResolution, DatasetStatus
 
 
 class DateRange(BaseModel):
@@ -53,7 +53,7 @@ class DatasetResponse(BaseModel):
     et_source: ETSource
     date_range: DateRange
     resolution: InputResolution
-    status: Status
+    status: DatasetStatus
     
 
 class DatasetDetailResponse(BaseModel):
@@ -68,6 +68,6 @@ class DatasetDetailResponse(BaseModel):
     et_source: ETSource
     date_range: DateRange
     resolution: InputResolution
-    status: Status
+    status: DatasetStatus
     basin: DatasetBasinResponse
     timeseries: list[DatasetTimeseriesResponse]

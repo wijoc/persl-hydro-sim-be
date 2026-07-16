@@ -32,7 +32,7 @@ class ProjectUpdateRequest(BaseModel):
     initial_soil_moisture: Annotated[Decimal, Field(ge = 0)]
     initial_groundwater_storage: Annotated[Decimal, Field(ge = 0)]
     dataset_id: Annotated[uuid.UUID | None, Field(default = None)]
-    status: Annotated[ProjectStatus, Field(default = ProjectStatus.draft)]
+    status: Annotated[ProjectStatus, Field(default = ProjectStatus.DRAFT)]
 
 
 class ProjectUpdateResponse(BaseModel):
