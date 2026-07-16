@@ -65,7 +65,7 @@ class ProjectRepository:
                 Project.uid,
                 Project.name,
                 Project.simulation_resolution.label("resolution"),
-                Project.method.label("methods"),
+                Project.methods.label("methods"),
                 Project.is_scenario,
                 Project.status,
                 Project.created_at,
@@ -162,7 +162,7 @@ class ProjectRepository:
                 Project.uid,
                 Project.name,
                 Project.simulation_resolution.label("resolution"),
-                Project.method.label("methods"),
+                Project.methods.label("methods"),
                 Project.is_scenario,
                 Project.status,
                 Project.created_at,
@@ -235,7 +235,7 @@ class ProjectRepository:
                 Dataset.input_resolution.label("dataset_input_resolution"),
                 Dataset.start_date.label("dataset_start_date"),
                 Dataset.end_date.label("dataset_end_date"),
-                Dataset.status.label("dataset_status"),
+                Dataset.status.label("dataset_status")
             )
             .outerjoin(ParentProject, ParentProject.uid == Project.parent_project_uid)
             .outerjoin(Basin, Basin.uid == Project.basin_uid)
@@ -278,7 +278,8 @@ class ProjectRepository:
             project_dict["basin"] = None
         
         # Fetch initial_soil_moisture and initial_groundwater_storage from ProjectMethodParameter
-        from decimal import Decimal
+        from decimal import Decimal # Only import for this function
+
         method_params_stmt = select(ProjectMethodParameter).where(
             ProjectMethodParameter.project_uid == project_obj.uid,
             ProjectMethodParameter.parameter_key.in_(["initial_soil_moisture", "initial_groundwater_storage"])
@@ -301,7 +302,7 @@ class ProjectRepository:
             "baseflow_factor": row.baseflow_factor,
             "exposed_surface_factor": row.exposed_surface_factor,
             "initial_soil_moisture": initial_soil_moisture,
-            "initialGroundwaterStorage": initial_groundwater_storage,
+            "initial_groundwater_storage": initial_groundwater_storage,
         }
         
         if row.dataset_uid:
@@ -383,7 +384,7 @@ class ProjectRepository:
 
         project.name = data.name
         project.basin_uid = data.basin_id
-        project.method = data.methods
+        project.methods = data.methods
         project.simulation_resolution = data.resolution
         project.parent_project_uid = data.parent_project_id
         project.status = data.status.value

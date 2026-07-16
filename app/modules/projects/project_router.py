@@ -12,7 +12,7 @@ from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 from app.modules.projects.schemas import *
 from app.modules.projects.schemas.project_requests import ProjectFilter, ProjectFilterOptionsRequest
 from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectFilterResponse
-from app.modules.projects.schemas.project_enums import MethodFilter, OutputResolution
+from app.modules.projects.schemas.project_data import MethodFilter, OutputResolution
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 
 from app.modules.projects.schemas.calibration_request import CalibrationCreateRequest, CalibrationFilter

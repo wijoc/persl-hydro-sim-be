@@ -10,10 +10,18 @@ from pydantic.alias_generators import to_camel
 
 
 class ProjectStatus(str, Enum):
-    draft = "draft"
-    waiting_dataset = "waiting_dataset"
-    ready = "ready"
-    running = "running"
-    completed = "completed"
-    failed = "failed"
-    archived = "archived"
+    DRAFT = "draft"
+    WAITING_DATASET = "waiting_dataset"
+    READY = "ready"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    ARCHIVED = "archived"
+
+class MethodFilter(str, Enum):
+    FJ_MOCK = "fj-mock"
+    NRECA = "nreca"
+
+class OutputResolution(str, Enum):
+    BIWEEKLY = "biweekly"
+    MONTHLY = "monthly"

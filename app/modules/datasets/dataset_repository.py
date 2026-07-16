@@ -223,11 +223,13 @@ class DatasetRepository:
                             dataset_uid = dataset_uid,
                             date = data['date'],
                             periode_index = data['period_index'],
-                            # resolution = resolution.value if hasattr(resolution, 'value') else resolution,
+                            resolution = resolution.value if hasattr(resolution, 'value') else resolution,
                             rainy_days = data['rainyday'],
                             rainfall_in_mm = data['rainfall'],
                             evapotranspiration_in_mm = data['evapotranspiration'],
-                            observed_discharge_q = data['observed_discharge_avg']
+                            sun_shine_hours = data['sun_shine_hours_avg'],
+                            observed_discharge_q = data['observed_discharge_avg'],
+                            total_days = data['total_days']
                         )
                     )
         

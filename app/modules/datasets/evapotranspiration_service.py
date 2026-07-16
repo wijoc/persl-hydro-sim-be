@@ -3,6 +3,7 @@ from app.models.dataset_time_series import Timeseries
 from decimal import Decimal
 import uuid
 import math
+import calendar
 
 from app.modules.datasets.schemas.dataset_data import ETSource, DatasetStatus, InputResolution
 
@@ -598,30 +599,47 @@ class EvapotranspirationService :
     async def aggregate_data(self, timeseries: List[Timeseries], penman_data: dict, result_resolution: str):
         # Split by input resolution
         if result_resolution == InputResolution.DAILY.value:
-            biweekly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
-            monthly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
+            biweekly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
+            monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
+                "annual": annual_normalized_data,
                 InputResolution.BIWEEKLY: biweekly_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
         elif result_resolution == InputResolution.BIWEEKLY.value:
-            biweekly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
-            monthly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
+            biweekly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
+            monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
+                "annual": annual_normalized_data,
                 InputResolution.BIWEEKLY: biweekly_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
         else:
-            monthly_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
+            monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
+                "annual": annual_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
-    
+
+
     async def aggregate_data_by_resolution(self, timeseries: List[Timeseries], penman_data: dict, output_resolution: str) -> dict:
         aggregate_data = {}
+        annual_aggregate_data = {
+            'date': timeseries[0].date.replace(month=1, day=1) if timeseries else None,
+            'period_index': 1,
+            'rainfall': 0,
+            'rainyday': 0,
+            'total_days': 0,
+            'evapotranspiration': 0,
+            'solar_radiation': 0,
+            'actual_vapor_pressure': 0,
+            'temperature_min': 0,
+            'temperature_max': 0,
+            'temperature_avg': 0,
+        }
 
         # Loop timeseries
         for timeserie in timeseries:
@@ -637,12 +655,15 @@ class EvapotranspirationService :
                 if timeserie.date.day <= 15:
                     period_index = 1
                     period_day_of_month = timeserie.date.replace(day=1)
+                    total_days = 15
                 else:
                     period_index = 2 
                     period_day_of_month = timeserie.date.replace(day = 16)
+                    total_days = calendar.monthrange(year, month)[1] - 15
             else:
                 period_index = 1
                 period_day_of_month = timeserie.date.replace(day = 1)
+                total_days = calendar.monthrange(year, month)[1]
 
             if period_index not in aggregate_data[month_key]:
                 aggregate_data[month_key][period_index] = {
@@ -653,18 +674,31 @@ class EvapotranspirationService :
                     "evapotranspiration": Decimal(0),
                     "observed_discharge_sum": Decimal(0),
                     "observed_discharge_count": 0,
+                    "total_days": total_days,
                 }
             
             # SUM Rainfall
             aggregate_data[month_key][period_index]["rainfall"] += Decimal(str(timeserie.rainfall or 0))
 
+            # Aggregate annual
+            annual_aggregate_data["rainfall"] += Decimal(str(timeserie.rainfall or 0))
+            
             # SUM Rainyday
             if timeserie.rainfall and timeserie.rainfall > 0:
                 aggregate_data[month_key][period_index]["rainyday"] += 1
 
+                # aggregate annual
+                annual_aggregate_data["rainyday"] += 1
+                annual_aggregate_data["total_days"] += 1
+
             # SUM ET
             if timeserie.date in penman_data and "et_potensial" in penman_data[timeserie.date]:
                 aggregate_data[month_key][period_index]["evapotranspiration"] += Decimal(str(penman_data[timeserie.date]["et_potensial"] or 0))
+
+            # AVG Sun Shine Hours
+            if timeserie.sun_shine_hours:
+                aggregate_data[month_key][period_index]["sun_shine_hours_sum"] += Decimal(str(timeserie.sun_shine_hours))
+                aggregate_data[month_key][period_index]["sun_shine_hours_count"] += 1
 
             # AVG Obeserved Discharge
             if hasattr(timeserie, 'observed_discharge') and timeserie.observed_discharge is not None:
@@ -674,14 +708,26 @@ class EvapotranspirationService :
         # Loop aggregate to get observed_discharge_avg
         for m_key in aggregate_data:
             for p_idx in aggregate_data[m_key]:
-                count = aggregate_data[m_key][p_idx]["observed_discharge_count"]
-                if count > 0:
+                # get mean of sunshine hours
+                sun_shine_count = aggregate_data[m_key][p_idx]["sun_shine_hours_count"]
+                if sun_shine_count > 0:
+                    aggregate_data[m_key][p_idx]["sun_shine_hours_avg"] = (
+                        aggregate_data[m_key][p_idx]["sun_shine_hours_sum"] / Decimal(str(sun_shine_count))
+                    )
+                else:
+                    aggregate_data[m_key][p_idx]["sun_shine_hours_avg"] = Decimal(0)
+
+                # get mean of obeserved discharge
+                observed_discharge_count = aggregate_data[m_key][p_idx]["observed_discharge_count"]
+                if observed_discharge_count > 0:
                     aggregate_data[m_key][p_idx]["observed_discharge_avg"] = (
-                        aggregate_data[m_key][p_idx]["observed_discharge_sum"] / Decimal(str(count))
+                        aggregate_data[m_key][p_idx]["observed_discharge_sum"] / Decimal(str(observed_discharge_count))
                     )
                 else:
                     aggregate_data[m_key][p_idx]["observed_discharge_avg"] = Decimal(0)
+
+        # Calculate average rainfall and total_days in annual_aggregate_data
         
-        return aggregate_data
+        return aggregate_data, annual_aggregate_data
     
         
