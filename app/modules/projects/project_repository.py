@@ -441,6 +441,23 @@ class ProjectRepository:
         await self.db.refresh(project)
         return project
 
+    async def update(self, uid: uuid.UUID, **kwargs) -> Project | None:
+        result = await self.db.execute(select(Project).where(Project.uid == uid))
+        project = result.scalars().first()
+        if not project:
+            return None
+            
+        for key, value in kwargs.items():
+            if hasattr(project, key):
+                if key == 'status' and hasattr(value, 'value'):
+                    setattr(project, key, value.value)
+                else:
+                    setattr(project, key, value)
+            
+        await self.db.commit()
+        await self.db.refresh(project)
+        return project
+
     async def get_child_projects(self, uid: uuid.UUID):
         query_1 = (
             select(

@@ -19,7 +19,7 @@ class HydrologyService:
         self.basin_repository = basin_repository
 
     
-    async def run_water_balance_calculation(self, project_uid: uuid.UUID):
+    async def run_dependable_flow_calculation(self, project_uid: uuid.UUID):
         # Get project by uid
         project = await self.project_repository.get_by_uid(project_uid)
 
@@ -30,7 +30,7 @@ class HydrologyService:
         # Check project status
         if project.status == ProjectStatus.RUNNING:
             raise Exception("Project is already running")
-        elif project.status != ProjectStatus.RADY:
+        elif project.status != ProjectStatus.READY:
             raise Exception("Project is not ready to run")
 
         # Get normalized dataset by dataset uid and project resolution 
@@ -40,17 +40,31 @@ class HydrologyService:
         if project.methods == None:
             raise Exception("Project methods is null")
         
-        calculation_results = {}
-        for method in project.methods:
-            if method == MethodFilter.FJ_MOCK:
-                calculation_results[method] = await self.calc_fj_mock(project, normalized_datasets)
-            elif method == MethodFilter.NRECA:
-                calculation_results[method] = await self.calc_nreca(project, normalized_datasets)
+        # Set project status to running
+        project = await self.project_repository.update(project_uid, status = ProjectStatus.RUNNING)
+
+        try:
+            calculation_results = {}
+            for method in project.methods:
+                if method == MethodFilter.FJ_MOCK:
+                    calculation_results[method] = await self.calc_fj_mock(project, normalized_datasets)
+                elif method == MethodFilter.NRECA:
+                    calculation_results[method] = await self.calc_nreca(project, normalized_datasets)
+            
+            # Set project status to completed on success
+            await self.project_repository.update(project_uid, status = ProjectStatus.COMPLETED)
+
+            return calculation_results
+            
+        except Exception as e:
+            # Set project status to failed on error
+            await self.project_repository.update(project_uid, status = ProjectStatus.FAILED)
+            raise e
 
 
-    async def calc_fj_mock(self, project, normalized_datasets) -> list:
+    async def calc_fj_mock(self, project, normalized_datasets) -> dict:
         # prepare result variable
-        fj_mock_results = []
+        fj_mock_results = {}
 
         # Loop dataset and run water balance calculation
         for index, normalized_dataset in normalized_datasets:
@@ -172,6 +186,9 @@ class HydrologyService:
             dependable_flow = (total_discharge * project['parameters']['basin_area_in_km2']) / (86.4 * normalized_dataset['total_days'])
 
             # push to list
+            if normalized_dataset['date'] not in fj_mock_results:
+                fj_mock_results[normalized_dataset['date']] = {}
+
             fj_mock_results[normalized_dataset['date']][normalized_dataset['period_index']] = {
                 'start_soil_moisture': start_soil_moisture,
                 'end_soil_moisture': current_ss,
@@ -193,9 +210,9 @@ class HydrologyService:
         return fj_mock_results
 
 
-    async def calc_nreca(self, project, normalized_datasets) -> list:
+    async def calc_nreca(self, project, normalized_datasets) -> dict:
         # prepare result variable
-        nreca_results = []
+        nreca_results = {}
 
         # Get Annual data
         annual_normalized_dataset = await self.dataset_repository.get_annual_normalized_by_dataset_id_and_resolution(project.dataset_uid, 'annual')
@@ -319,6 +336,9 @@ class HydrologyService:
             # D = number of days in the period
             dependable_flow = (total_discharge * project['parameters']['basin_area_in_km2']) / (86.4 * normalized_dataset['total_days'])
             
+
+            if normalized_dataset['date'] not in nreca_results:
+                nreca_results[normalized_dataset['date']] = {}
 
             nreca_results[normalized_dataset['date']][normalized_dataset['period_index']] = {
                 'start_soil_moisture': start_soil_moisture,
