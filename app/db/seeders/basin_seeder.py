@@ -369,7 +369,15 @@ async def seed_basins() -> None:
                     infiltration_coefficient = Decimal(str(params["infiltrationCoefficient"])),
                     exposed_surface_factor = Decimal(str(params["exposedSurfaceFactor"])),
                     runoff_coefficient = Decimal(str(params["runoffCoefficient"])),
-                    baseflow_factor = Decimal(str(params["baseflowFactor"]))
+                    baseflow_factor = Decimal(str(params["baseflowFactor"])),
+                    soil_heat_flux_density = Decimal("0.00"),
+                    shortcut_constant = Decimal("0.66"),
+                    correction_factor = Decimal("1.00"),
+                    aerodynamic_roughness_multiplier = Decimal("1.00"),
+                    static_buoyancy_constant = Decimal("9.00"),
+                    wind_sensitivity_scaling_factor = Decimal("0.34"),
+                    angstrom_regression_constant = Decimal("0.25"),
+                    albedo = Decimal("0.23")
                 ))
 
                 for lu in item["landUsages"]:
