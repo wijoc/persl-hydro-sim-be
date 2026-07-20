@@ -34,7 +34,6 @@ class DatasetService:
         self.basin_repository = basin_repository
         
 
-
     async def create_dataset(self, data: DatasetCreateRequest) -> DatasetCreateResponse:
         # Check if the basin exists before creating the dataset
         basin = await self.basin_repository.get_by_uid(data.basin_id)
@@ -64,7 +63,8 @@ class DatasetService:
             uid = created_dataset.uid,
             name = created_dataset.name
         )
-    
+
+
     def _parse_csv_enum(self, value_str: str | None, enum_class) -> list[str] | None:
         """Helper to parse a comma-separated string into a list of valid enum values."""
         if not value_str:
@@ -72,6 +72,7 @@ class DatasetService:
         allowed = {e.value for e in enum_class}
         parsed = [v.strip() for v in value_str.split(",") if v.strip() in allowed]
         return parsed if parsed else None
+
 
     async def get_all_dataset(self, query_params: DatasetFilter) -> tuple[list[DatasetResponse], PaginationResponse | None]:
         # Whitelist of allowed sortable columns
@@ -125,6 +126,7 @@ class DatasetService:
             total_results = total_items
         )
         return response_items, meta
+
 
     async def show_dataset(self, uid: uuid.UUID) -> DatasetDetailResponse:
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)

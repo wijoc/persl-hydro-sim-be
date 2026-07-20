@@ -100,10 +100,10 @@ class EvapotranspirationService :
         sunset_hour_angle = self.calc_sunset_hour_angle(dataset, solar_declanation_angle)
 
         # Extraterrestrial Radiation (Ra)
-        extraterrestrial_radiation = self.calc_extraterrestrial_radiation(dataset, solar_declanation_angle)
+        extraterrestrial_radiation = self.calc_extraterrestrial_radiation(dataset, timeserie, solar_declanation_angle, sunset_hour_angle)
 
         # Convert Solar Radiation (Rs) Sun Shine Hours (n)
-        sun_shine_hours = self.calc_sunshine_hours(dataset, extraterrestrial_radiation)
+        sun_shine_hours, solar_radiation = self.calc_sunshine_hours_conversion(timeserie, extraterrestrial_radiation)
 
         # Calculate Net Radiation
         pre_processor_data = {
@@ -111,7 +111,7 @@ class EvapotranspirationService :
             "solar_declanation_angle" : solar_declanation_angle,
             "extraterrestrial_radiation" : extraterrestrial_radiation,
         }
-        net_radiation = self.calc_net_radiation(dataset, timeserie, pre_processor_data)
+        net_radiation = self.calc_net_radiation(timeserie, pre_processor_data, solar_radiation)
 
         # windspeed logarithmic scalling
         windspeed_logarithmic_scalling = self.calc_wind_speed_logarithmic_scalling(timeserie)
@@ -452,14 +452,41 @@ class EvapotranspirationService :
         return wind_speed_logarithmic_scalling
         
 
-    def calc_sunshine_hours (self, timeserie, extraterrestrial_radiation: Decimal) -> Decimal:
+    def calc_solar_radiation (self, timeserie, extraterrestrial_radiation: Decimal) -> Decimal : 
+        # Formula : 
+        # Rs = (a + b * n) * Ra
+        # where :
+        # Rs = solar radiation
+        # n = sunshine hours
+        # Ra = extraterrestrial radiation
+        # a, b = angstrom regression constant
+        
+        # Get sunshine hours
+        if timeserie.sunshine_hours_min and timeserie.sunshine_hours_max :
+            sunshine_hours = (timeserie.sunshine_hours_min + timeserie.sunshine_hours_max) / 2
+        else:
+            sunshine_hours = timeserie.sunshine_hours
+        
+        # Get angstrom regression constant
+        regression_constant = {
+            'a': Decimal(0.25),
+            'b': Decimal(0.50)
+        }
+        
+        # Calculate solar radiation
+        solar_radiation = (regression_constant['a'] + regression_constant['b'] * sunshine_hours) * extraterrestrial_radiation
+        
+        return solar_radiation
+        
+    
+    def calc_sunshine_hours_conversion (self, timeserie, extraterrestrial_radiation: Decimal) -> tuple[Decimal, Decimal]:
         # Formula : 
         # n = ((Rs / Ra) - as) / bs
         # where :
         # n = sunshine hours
         # Rs = solar radiation
         # Ra = extraterrestrial radiation
-        # as, bs = regression constant
+        # as, bs = angstrom regression constant
         
         # Get solar radiation
         if timeserie.solar_radiation_min and timeserie.solar_radiation_max :
@@ -467,22 +494,32 @@ class EvapotranspirationService :
         else:
             solar_radiation = timeserie.solar_radiation
 
-        # Get regression constant from setting
-        # TODO : Get regression constant from setting
-        regression_constant = {
-            'as': Decimal(0.25),
-            'bs': Decimal(0.50)
-        }
+        # Do conversion if data solar_radiation is available and sunshine is not available
+        if solar_radiation and solar_radiation > 0:
+            # Get regression constant from setting
+            # TODO : Get regression constant from setting
+            regression_constant = {
+                'as': Decimal(0.25),
+                'bs': Decimal(0.50)
+            }
 
-        # Calculate sunshine hours
-        sunshine_hours = ((solar_radiation / extraterrestrial_radiation) - regression_constant['as']) / regression_constant['bs']
+            # Calculate sunshine hours
+            sunshine_hours = ((solar_radiation / extraterrestrial_radiation) - regression_constant['as']) / regression_constant['bs']
+        else :
+            # Get sunlightfraction
+            if timeserie.sunlight_fraction_min and timeserie.sunlight_fraction_max :
+                sunshine_hours = (timeserie.sunlight_fraction_min + timeserie.sunlight_fraction_max) / 2
+            else:
+                sunshine_hours = timeserie.sunlight_fraction
 
-        return sunshine_hours
+            solar_radiation = self.calc_solar_radiation(timeserie)
+
+        return sunshine_hours, solar_radiation
+
     
-    
-    def calc_net_radiation(self, timeserie, pre_processor_data: dict) -> Decimal:
+    def calc_net_radiation(self, timeserie, pre_processor_data: dict, solar_radiation: Decimal) -> Decimal:
         # Net ShortWave Radiation (Rns)
-        net_shortwave_radiation = self.calc_net_shortwave_radiation(timeserie, pre_processor_data['solar_declanation_angle'])
+        net_shortwave_radiation = self.calc_net_shortwave_radiation(timeserie, solar_radiation)
 
         # Clear-sky Radiation (Rso)
         clear_sky_radiation = self.calc_clear_sky_radiation(timeserie, pre_processor_data['solar_declanation_angle'])
@@ -492,7 +529,7 @@ class EvapotranspirationService :
             "clear_sky_radiation" : clear_sky_radiation,
             "actual_vapor_pressure" : pre_processor_data["actual_vapor_pressure"],
         }
-        net_longwave_radiation = self.calc_net_longwave_radiation(timeserie, pre_calc_radiation_data)
+        net_longwave_radiation = self.calc_net_longwave_radiation(timeserie, pre_calc_radiation_data, solar_radiation)
         
         # Final Net Radiation (Rn)
         final_net_radiation = net_shortwave_radiation - net_longwave_radiation
@@ -500,7 +537,7 @@ class EvapotranspirationService :
         return final_net_radiation
 
 
-    def calc_net_shortwave_radiation(self, timeserie) -> Decimal:
+    def calc_net_shortwave_radiation(self, timeserie, solar_radiation: Decimal) -> Decimal:
         # Formula :
         # Rns = (1 - albedo) * Rs
         # where :
@@ -511,12 +548,6 @@ class EvapotranspirationService :
         # Get Albedo Value
         # TODO : get indonesia albedo from setting
         albedo = Decimal(0.23)
-
-        # Get Solar Radiation Avg
-        if timeserie.solar_radiation_min and timeserie.solar_radiation_max :
-            solar_radiation = (timeserie.solar_radiation_min + timeserie.solar_radiation_max) / 2
-        else:
-            solar_radiation = timeserie.solar_radiation
 
         # Calculate Net Shortwave Radiation
         net_shortwave_radiation = (Decimal(1) - albedo) * solar_radiation
@@ -545,7 +576,7 @@ class EvapotranspirationService :
         return clear_sky_radiation
 
 
-    def calc_net_longwave_radiation(self, timeserie, pre_calc_radiation_data: dict) -> Decimal:
+    def calc_net_longwave_radiation(self, timeserie, pre_calc_radiation_data: dict, solar_radiation: Decimal) -> Decimal:
         # Formula :
         # Rnl = sigma * (Tk_avg) * (0.34 - 0.14 * sqrt(ea)) * (1.35 * Rs/Rso - 0.35)
         # where :
@@ -577,12 +608,6 @@ class EvapotranspirationService :
                 raise Exception("No temperature data found")
 
             temperature_kelvin = temperature_kelvin_avg ** 4
-
-        # Get solar radiation avg
-        if timeserie.solar_radiation_min and timeserie.solar_radiation_max :
-            solar_radiation = (timeserie.solar_radiation_min + timeserie.solar_radiation_max) / 2
-        else:
-            solar_radiation = timeserie.solar_radiation
 
         # Get Clear Sky Radiation
         clear_sky_radiation = pre_calc_radiation_data['clear_sky_radiation']

@@ -18,6 +18,7 @@ class DatasetTimeseriesService:
     def __init__(self, dataset_repository: DatasetRepository):
         self.dataset_repository = dataset_repository
 
+
     def _resolve_upload_status(
         self,
         normalization_mode: str,
@@ -35,6 +36,7 @@ class DatasetTimeseriesService:
             return DatasetStatus.ON_QUEUE_VALIDATION.value
         # One or more rows are invalid — stay in draft until corrected
         return DatasetStatus.DRAFT.value
+
 
     async def _show_dataset(self, uid: uuid.UUID) -> DatasetDetailResponse:
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)
@@ -71,6 +73,7 @@ class DatasetTimeseriesService:
             "timeseries": mapped_timeseries
         }
         return DatasetDetailResponse.model_validate(response_dict)
+
 
     async def input_dataset_timeseries(self, uid: uuid.UUID, data: DatasetTimeseriesInputRowRequest) -> DatasetDetailResponse:
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)
@@ -147,6 +150,9 @@ class DatasetTimeseriesService:
             "solar_radiation_avg": data.penman.solar_radiation.avg if data.penman and data.penman.solar_radiation.mode == "avg" else None,
             "solar_radiation_min": data.penman.solar_radiation.min if data.penman and data.penman.solar_radiation.mode == "min_max" else None,
             "solar_radiation_max": data.penman.solar_radiation.max if data.penman and data.penman.solar_radiation.mode == "min_max" else None,
+            "sunlight_fraction_avg": data.penman.sunlight_fraction.avg if data.penman and data.penman.sunlight_fraction.mode == "avg" else None,
+            "sunlight_fraction_min": data.penman.sunlight_fraction.min if data.penman and data.penman.sunlight_fraction.mode == "min_max" else None,
+            "sunlight_fraction_max": data.penman.sunlight_fraction.max if data.penman and data.penman.sunlight_fraction.mode == "min_max" else None,
         }
 
         history_uid = uuid.uuid4()
@@ -161,6 +167,7 @@ class DatasetTimeseriesService:
 
         await self.dataset_repository.insert_timeseries_batch([timeseries_record], history_record)
         return await self._show_dataset(uid)
+
 
     def _detect_file_resolution(self, data_rows: list[list[str]]) -> str | None:
         if len(data_rows) < 2:
@@ -188,6 +195,7 @@ class DatasetTimeseriesService:
         
         return None
 
+
     def _parse_decimal(self, val: str) -> Decimal | None:
         val = val.strip() if val else ""
         if not val:
@@ -196,6 +204,7 @@ class DatasetTimeseriesService:
             return Decimal(val)
         except Exception:
             return None
+
 
     # Aggregate timeseries function
     def _aggregate_rows(self, data_rows: list[list[str]], source_res: str, target_res: str) -> dict:
@@ -254,6 +263,7 @@ class DatasetTimeseriesService:
             
         return aggregated
 
+
     # Generate expected keys from the spreadsheet
     def _generate_expected_keys(self, start_date: datetime.date, end_date: datetime.date, target_res: str) -> list:
         keys = []
@@ -281,6 +291,7 @@ class DatasetTimeseriesService:
                 keys.append(curr)
                 curr += datetime.timedelta(days=1)
         return keys
+
 
     async def upload_dataset_timeseries(self, uid: uuid.UUID, file: UploadFile) -> DatasetDetailResponse:
         # Check if dataset exists
@@ -375,6 +386,9 @@ class DatasetTimeseriesService:
                 "solar_radiation_min": None,
                 "solar_radiation_max": None,
                 "solar_radiation_avg": None,
+                "sunlight_fraction_min": None,
+                "sunlight_fraction_max": None,
+                "sunlight_fraction_avg": None,
                 "status": "missing" if is_missing else "valid"
             }
 
@@ -385,6 +399,7 @@ class DatasetTimeseriesService:
                 # 12,13,14: Wind min,max,avg
                 # 15,16,17: Pressure min,max,avg
                 # 18,19,20: Solar min,max,avg
+                # 21,22,23: Sunlight fraction min,max,avg
                 
                 # Safe access
                 def get_val(idx):
@@ -423,10 +438,15 @@ class DatasetTimeseriesService:
                     record["solar_radiation_max"] = get_val(19)
                     record["solar_radiation_avg"] = resolve_penman_attributes(get_val(18), get_val(19), get_val(20))
                     
+                    record["sunlight_fraction_min"] = get_val(21)
+                    record["sunlight_fraction_max"] = get_val(22)
+                    record["sunlight_fraction_avg"] = resolve_penman_attributes(get_val(21), get_val(22), get_val(23))
+                    
                     # required check
                     if record["temperature_avg"] is None or record["wind_speed_avg"] is None or \
                        record["humidity_percentage_avg"] is None or record["pressure_avg"] is None or \
-                       record["solar_radiation_avg"] is None or record["rainfall_in_mm"] is None:
+                       (record["solar_radiation_avg"] is None) == (record["sunlight_fraction_avg"] is None) or \
+                       record["rainfall_in_mm"] is None:
                         is_invalid = True
 
                 if is_invalid:
