@@ -1,8 +1,8 @@
 """init
 
-Revision ID: eb12a1091a5f
+Revision ID: d2d8f1ee83ca
 Revises: 
-Create Date: 2026-07-17 11:04:17.806761
+Create Date: 2026-07-20 11:56:11.119771
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = 'eb12a1091a5f'
+revision: str = 'd2d8f1ee83ca'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -347,6 +347,9 @@ def upgrade() -> None:
     sa.Column('solar_radiation_min', sa.Numeric(precision=10, scale=2), nullable=True),
     sa.Column('solar_radiation_max', sa.Numeric(precision=10, scale=2), nullable=True),
     sa.Column('solar_radiation_avg', sa.Numeric(precision=10, scale=2), nullable=True),
+    sa.Column('sunlight_fraction_min', sa.Numeric(precision=5, scale=2), nullable=True),
+    sa.Column('sunlight_fraction_max', sa.Numeric(precision=5, scale=2), nullable=True),
+    sa.Column('sunlight_fraction_avg', sa.Numeric(precision=5, scale=2), nullable=True),
     sa.Column('observed_discharge_q', sa.Numeric(precision=12, scale=2), nullable=True),
     sa.Column('status', sa.String(length=50), nullable=False),
     sa.Column('validated_at', sa.DateTime(timezone=True), nullable=True),

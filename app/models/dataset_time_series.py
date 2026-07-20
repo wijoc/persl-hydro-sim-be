@@ -36,6 +36,9 @@ class DatasetTimeSeries(Base):
     solar_radiation_min: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     solar_radiation_max: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     solar_radiation_avg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
+    sunlight_fraction_min: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
+    sunlight_fraction_max: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
+    sunlight_fraction_avg: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     observed_discharge_q: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True, default=None)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="draft") # draft, valid, invalid
 
