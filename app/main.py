@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, APIRouter, HTTPException
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -11,6 +12,7 @@ from app.modules.projects.project_router import router as project_router
 from app.modules.datasets.dataset_router import router as dataset_router
 from app.db.base import Base
 from app.db.database import engine, async_session
+from app.core.config import settings
 from app.core.exceptions import (
     http_exception_handler,
     validation_exception_handler,
@@ -29,6 +31,14 @@ app = FastAPI(
     title = "Hydro Simulation API",
     version = "0.1.0",
     lifespan = lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in settings.BACKEND_CORS_ORIGINS.split(",") if origin.strip()] if settings.BACKEND_CORS_ORIGINS else [],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Register global exception handlers.
