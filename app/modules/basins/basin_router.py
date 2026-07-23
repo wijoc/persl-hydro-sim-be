@@ -130,3 +130,28 @@ async def update_basin(
         data = basin,
     )
 
+
+@router.delete(
+    "/{uid}",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Basin not found",
+        }
+    }
+)
+async def delete_basin(
+    service: Annotated[BasinService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    await service.delete_basin(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("basins.deleted"),
+        data = None,
+    )
+
+

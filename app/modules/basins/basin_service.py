@@ -136,3 +136,10 @@ class BasinService:
 
         basin = await self.repository.update_basin(uid, body)
         return BasinUpdateResponse.model_validate(basin)
+
+    async def delete_basin(self, uid: uuid.UUID) -> None:
+        basin = await self.repository.get_by_uid(uid)
+        if not basin:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))
+            
+        await self.repository.soft_delete_basin(uid)

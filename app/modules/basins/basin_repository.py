@@ -371,3 +371,12 @@ class BasinRepository:
         result = await self.db.execute(select(Basin).where(Basin.uid == basin_uid))
         basin = result.scalar_one()
         return basin
+
+    async def soft_delete_basin(self, basin_uid: uuid.UUID) -> bool:
+        stmt = (
+            update(Basin)
+            .where(Basin.uid == basin_uid, Basin.deleted_at.is_(None))
+            .values(deleted_at=func.now())
+        )
+        result = await self.db.execute(stmt)
+        return result.rowcount > 0
