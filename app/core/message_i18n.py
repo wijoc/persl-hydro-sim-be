@@ -44,6 +44,22 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.deleted":        "Dataset deleted successfully.",
         "datasets.not_found":      "Dataset not found.",
 
+        # Soil Types
+        "soil_types.list_success":   "Soil types retrieved successfully.",
+        "soil_types.detail_success": "Soil type details retrieved successfully.",
+        "soil_types.created":        "Soil type created successfully.",
+        "soil_types.updated":        "Soil type updated successfully.",
+        "soil_types.deleted":        "Soil type deleted successfully.",
+        "soil_types.not_found":      "Soil type not found.",
+
+        # Land Usages
+        "land_usages.list_success":   "Land usages retrieved successfully.",
+        "land_usages.detail_success": "Land usage details retrieved successfully.",
+        "land_usages.created":        "Land usage created successfully.",
+        "land_usages.updated":        "Land usage updated successfully.",
+        "land_usages.deleted":        "Land usage deleted successfully.",
+        "land_usages.not_found":      "Land usage not found.",
+
         # Generic / shared
         "general.success":       "Operation completed successfully.",
         "general.not_found":     "The requested resource was not found.",
@@ -81,6 +97,22 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.updated":        "Dataset berhasil diperbarui.",
         "datasets.deleted":        "Dataset berhasil dihapus.",
         "datasets.not_found":      "Dataset tidak ditemukan.",
+
+        # Soil Types
+        "soil_types.list_success":   "Jenis tanah berhasil diambil.",
+        "soil_types.detail_success": "Detail jenis tanah berhasil diambil.",
+        "soil_types.created":        "Jenis tanah berhasil dibuat.",
+        "soil_types.updated":        "Jenis tanah berhasil diperbarui.",
+        "soil_types.deleted":        "Jenis tanah berhasil dihapus.",
+        "soil_types.not_found":      "Jenis tanah tidak ditemukan.",
+
+        # Land Usages
+        "land_usages.list_success":   "Penggunaan lahan berhasil diambil.",
+        "land_usages.detail_success": "Detail penggunaan lahan berhasil diambil.",
+        "land_usages.created":        "Penggunaan lahan berhasil dibuat.",
+        "land_usages.updated":        "Penggunaan lahan berhasil diperbarui.",
+        "land_usages.deleted":        "Penggunaan lahan berhasil dihapus.",
+        "land_usages.not_found":      "Penggunaan lahan tidak ditemukan.",
 
         # Generic / shared
         "general.success":       "Operasi berhasil diselesaikan.",

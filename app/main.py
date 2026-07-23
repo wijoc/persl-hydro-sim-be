@@ -11,6 +11,7 @@ from app.modules.basins.basin_router import router as basin_router
 from app.modules.projects.project_router import router as project_router
 from app.modules.datasets.dataset_router import router as dataset_router
 from app.modules.soil_types.soil_type_router import router as soil_type_router
+from app.modules.land_usages.land_usage_router import router as land_usage_router
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.config import settings
@@ -57,6 +58,7 @@ api_router.include_router(basin_router)
 api_router.include_router(project_router)
 api_router.include_router(dataset_router)
 api_router.include_router(soil_type_router)
+api_router.include_router(land_usage_router)
 
 app.include_router(api_router)
 

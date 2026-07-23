@@ -1,0 +1,3 @@
+"""
+Land usages module.
+"""
