@@ -1,10 +1,10 @@
-from app.modules.basins.schemas import BasinUpdateRequest
 from fastapi import HTTPException, status
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, asc, func, update, delete
 
 import uuid
+
 from app.models.basin import Basin
 from app.models.basin_polygon import BasinPolygon
 from app.models.basin_parameter import BasinParameters
@@ -12,8 +12,11 @@ from app.models.basin_soil_type import BasinSoilType
 from app.models.basin_soil_type_relation import BasinSoilTypeRelation
 from app.models.basin_land_usage_relation import BasinLandUsageRelation
 from app.models.basin_land_usage import BasinLandUsage
-from app.models.project import Project
+
 from app.modules.basins.schemas.basin_create import BasinCreateRequest
+from app.modules.basins.schemas import BasinUpdateRequest
+
+from app.models.project import Project
 
 import logging
 
