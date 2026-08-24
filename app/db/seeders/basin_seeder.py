@@ -19,304 +19,443 @@ async def seed_basins() -> None:
         if basin_count == 0:
             basins_data = [
                 {
-                    "name": "Upper Citarum Basin",
-                    "description": "Sample watershed representing mixed urban and agricultural catchment.",
+                    "name": "DAS Plumbon",
+                    "description": "Basin in Kota Semarang, River: Sungai Plumbon",
                     "country": "Indonesia",
-                    "region": "West Java",
-                    "riverName": "Citarum River",
-                    "riverLength": 297.0,
-                    "centerLatitude": -6.9147,
-                    "centerLongitude": 107.6098,
-                    "area": 1820.5,
-                    "avgElevation": 725,
-                    "slopePercent": 12.8,
+                    "region": "Central Java",
+                    "riverName": "Sungai Plumbon",
+                    "riverLength": 18.5,
+                    "centerLatitude": -7.005,
+                    "centerLongitude": 110.335,
+                    "area": 1000.0,
+                    "avgElevation": 150.0,
+                    "slopePercent": 12.5,
                     "polygons": [
                         {
-                            "latitude": -6.85,
-                            "longitude": 107.50
-                        },
-                        {
-                            "latitude": -6.85,
-                            "longitude": 107.72
+                            "latitude": -6.96,
+                            "longitude": 110.34
                         },
                         {
                             "latitude": -6.98,
-                            "longitude": 107.72
+                            "longitude": 110.33
                         },
                         {
-                            "latitude": -6.98,
-                            "longitude": 107.50
+                            "latitude": -7.02,
+                            "longitude": 110.32
+                        },
+                        {
+                            "latitude": -7.04,
+                            "longitude": 110.325
+                        },
+                        {
+                            "latitude": -7.05,
+                            "longitude": 110.34
+                        },
+                        {
+                            "latitude": -7.03,
+                            "longitude": 110.35
+                        },
+                        {
+                            "latitude": -6.99,
+                            "longitude": 110.345
+                        },
+                        {
+                            "latitude": -6.96,
+                            "longitude": 110.34
                         }
                     ],
                     "soilTypes": [
                         {
+                            "soilTypeName": "Alluvial",
+                            "percentage": 0.5
+                        },
+                        {
+                            "soilTypeName": "Laterite",
+                            "percentage": 0.3
+                        },
+                        {
                             "soilTypeName": "Clay",
-                            "percentage": 0.40
-                        },
-                        {
-                            "soilTypeName": "Sand",
-                            "percentage": 0.30
-                        },
-                        {
-                            "soilTypeName": "Silt",
-                            "percentage": 0.20
-                        },
-                        {
-                            "soilTypeName": "Loam",
-                            "percentage": 0.10
+                            "percentage": 0.2
                         }
                     ],
                     "landUsages": [
                         {
                             "landUsageName": "Urban",
-                            "percentage": 0.30
-                        },
-                        {
-                            "landUsageName": "Plantation",
-                            "percentage": 0.35
-                        },
-                        {
-                            "landUsageName": "Forest",
-                            "percentage": 0.20
+                            "percentage": 0.4
                         },
                         {
                             "landUsageName": "Secondary Forest",
-                            "percentage": 0.15
+                            "percentage": 0.3
+                        },
+                        {
+                            "landUsageName": "Plantation",
+                            "percentage": 0.2
+                        },
+                        {
+                            "landUsageName": "Open",
+                            "percentage": 0.1
                         }
                     ],
                     "baseParameters": {
-                    "infiltrationCoefficient": 0.62,
-                    "runoffCoefficient": 0.41,
-                    "soilMoistureCapacity": 185,
-                    "baseflowFactor": 0.36,
-                    "exposedSurfaceFactor": 0.22
+                        "infiltrationCoefficient": 0.45,
+                        "runoffCoefficient": 0.55,
+                        "soilMoistureCapacity": 200.0,
+                        "baseflowFactor": 0.4,
+                        "exposedSurfaceFactor": 0.3,
+                        "soilHeatFluxDensity": 0.1,
+                        "shortcutConstant": 0.05,
+                        "correctionFactor": 1.1,
+                        "aerodynamicRoughnessMultiplier": 1.2,
+                        "staticBuoyancyConstant": 0.03,
+                        "windSensitivityScalingFactor": 1.5,
+                        "angstromRegressionConstant": 0.25,
+                        "albedo": 0.23
                     },
                     "status": "active"
                 },
                 {
-                    "name": "Brantas Highland Catchment",
-                    "description": "Mountainous basin dominated by forest and plantations.",
-                    "country": "Indonesia",
-                    "region": "East Java",
-                    "riverName": "Brantas River",
-                    "riverLength": 320.0,
-                    "centerLatitude": -7.9797,
-                    "centerLongitude": 112.6304,
-                    "area": 1265.7,
-                    "avgElevation": 980,
-                    "slopePercent": 18.4,
-                    "polygons": [
-                    {
-                        "latitude": -7.90,
-                        "longitude": 112.55
-                    },
-                    {
-                        "latitude": -7.90,
-                        "longitude": 112.75
-                    },
-                    {
-                        "latitude": -8.05,
-                        "longitude": 112.75
-                    },
-                    {
-                        "latitude": -8.05,
-                        "longitude": 112.55
-                    }
-                    ],
-                    "soilTypes": [
-                    {
-                        "soilTypeName": "Peat",
-                        "percentage": 0.35
-                    },
-                    {
-                        "soilTypeName": "Alluvial",
-                        "percentage": 0.25
-                    },
-                    {
-                        "soilTypeName": "Laterite",
-                        "percentage": 0.25
-                    },
-                    {
-                        "soilTypeName": "Clay",
-                        "percentage": 0.15
-                    }
-                    ],
-                    "landUsages": [
-                    {
-                        "landUsageName": "Forest",
-                        "percentage": 0.50
-                    },
-                    {
-                        "landUsageName": "Plantation",
-                        "percentage": 0.25
-                    },
-                    {
-                        "landUsageName": "Water Body",
-                        "percentage": 0.15
-                    },
-                    {
-                        "landUsageName": "Urban",
-                        "percentage": 0.10
-                    }
-                    ],
-                    "baseParameters": {
-                    "infiltrationCoefficient": 0.74,
-                    "runoffCoefficient": 0.28,
-                    "soilMoistureCapacity": 245,
-                    "baseflowFactor": 0.48,
-                    "exposedSurfaceFactor": 0.11
-                    },
-                    "status": "active"
-                },
-                {
-                    "name": "Bengawan Solo Middle Basin",
-                    "description": "Large agricultural watershed with low gradient.",
+                    "name": "DAS Bringin",
+                    "description": "Basin in Kota Semarang, River: Sungai Bringin",
                     "country": "Indonesia",
                     "region": "Central Java",
-                    "riverName": "Bengawan Solo",
-                    "riverLength": 600.0,
-                    "centerLatitude": -7.5686,
-                    "centerLongitude": 110.8295,
-                    "area": 3850.2,
-                    "avgElevation": 235,
-                    "slopePercent": 4.9,
+                    "riverName": "Sungai Bringin",
+                    "riverLength": 16.2,
+                    "centerLatitude": -7.01,
+                    "centerLongitude": 110.315,
+                    "area": 1000.0,
+                    "avgElevation": 180.0,
+                    "slopePercent": 15.0,
                     "polygons": [
-                    {
-                        "latitude": -7.48,
-                        "longitude": 110.70
-                    },
-                    {
-                        "latitude": -7.48,
-                        "longitude": 110.95
-                    },
-                    {
-                        "latitude": -7.67,
-                        "longitude": 110.95
-                    },
-                    {
-                        "latitude": -7.67,
-                        "longitude": 110.70
-                    }
+                        {
+                            "latitude": -6.965,
+                            "longitude": 110.32
+                        },
+                        {
+                            "latitude": -6.98,
+                            "longitude": 110.31
+                        },
+                        {
+                            "latitude": -7.01,
+                            "longitude": 110.3
+                        },
+                        {
+                            "latitude": -7.04,
+                            "longitude": 110.305
+                        },
+                        {
+                            "latitude": -7.055,
+                            "longitude": 110.32
+                        },
+                        {
+                            "latitude": -7.025,
+                            "longitude": 110.33
+                        },
+                        {
+                            "latitude": -6.99,
+                            "longitude": 110.325
+                        },
+                        {
+                            "latitude": -6.965,
+                            "longitude": 110.32
+                        }
                     ],
                     "soilTypes": [
-                    {
-                        "soilTypeName": "Alluvial",
-                        "percentage": 0.45
-                    },
-                    {
-                        "soilTypeName": "Silt",
-                        "percentage": 0.25
-                    },
-                    {
-                        "soilTypeName": "Clay",
-                        "percentage": 0.20
-                    },
-                    {
-                        "soilTypeName": "Sand",
-                        "percentage": 0.10
-                    }
+                        {
+                            "soilTypeName": "Laterite",
+                            "percentage": 0.6
+                        },
+                        {
+                            "soilTypeName": "Clay",
+                            "percentage": 0.4
+                        }
                     ],
                     "landUsages": [
-                    {
-                        "landUsageName": "Rice Fields",
-                        "percentage": 0.55
-                    },
-                    {
-                        "landUsageName": "Plantation",
-                        "percentage": 0.20
-                    },
-                    {
-                        "landUsageName": "Urban",
-                        "percentage": 0.15
-                    },
-                    {
-                        "landUsageName": "Water Body",
-                        "percentage": 0.10
-                    }
+                        {
+                            "landUsageName": "Urban",
+                            "percentage": 0.5
+                        },
+                        {
+                            "landUsageName": "Secondary Forest",
+                            "percentage": 0.2
+                        },
+                        {
+                            "landUsageName": "Open",
+                            "percentage": 0.3
+                        }
                     ],
                     "baseParameters": {
-                    "infiltrationCoefficient": 0.58,
-                    "runoffCoefficient": 0.46,
-                    "soilMoistureCapacity": 160,
-                    "baseflowFactor": 0.29,
-                    "exposedSurfaceFactor": 0.26
+                        "infiltrationCoefficient": 0.35,
+                        "runoffCoefficient": 0.65,
+                        "soilMoistureCapacity": 150.0,
+                        "baseflowFactor": 0.3,
+                        "exposedSurfaceFactor": 0.4,
+                        "soilHeatFluxDensity": 0.12,
+                        "shortcutConstant": 0.06,
+                        "correctionFactor": 1.15,
+                        "aerodynamicRoughnessMultiplier": 1.1,
+                        "staticBuoyancyConstant": 0.04,
+                        "windSensitivityScalingFactor": 1.6,
+                        "angstromRegressionConstant": 0.25,
+                        "albedo": 0.2
                     },
-                    "status": "draft"
+                    "status": "active"
                 },
                 {
-                    "name": "Kapuas Upper Watershed",
-                    "description": "Humid tropical forest watershed with extensive river network.",
+                    "name": "Embung Ngadirgo",
+                    "description": "Basin in Kota Semarang, River: Saluran Ngadirgo",
                     "country": "Indonesia",
-                    "region": "West Kalimantan",
-                    "riverName": "Kapuas River",
-                    "riverLength": 1143.0,
-                    "centerLatitude": 0.1322,
-                    "centerLongitude": 111.0965,
-                    "area": 7215.4,
-                    "avgElevation": 420,
-                    "slopePercent": 7.6,
+                    "region": "Central Java",
+                    "riverName": "Saluran Ngadirgo",
+                    "riverLength": 3.5,
+                    "centerLatitude": -7.035,
+                    "centerLongitude": 110.315,
+                    "area": 1000.0,
+                    "avgElevation": 120.0,
+                    "slopePercent": 8.0,
                     "polygons": [
-                    {
-                        "latitude": 0.20,
-                        "longitude": 111.00
-                    },
-                    {
-                        "latitude": 0.20,
-                        "longitude": 111.20
-                    },
-                    {
-                        "latitude": 0.05,
-                        "longitude": 111.20
-                    },
-                    {
-                        "latitude": 0.05,
-                        "longitude": 111.00
-                    }
+                        {
+                            "latitude": -7.03,
+                            "longitude": 110.315
+                        },
+                        {
+                            "latitude": -7.035,
+                            "longitude": 110.31
+                        },
+                        {
+                            "latitude": -7.04,
+                            "longitude": 110.312
+                        },
+                        {
+                            "latitude": -7.042,
+                            "longitude": 110.318
+                        },
+                        {
+                            "latitude": -7.035,
+                            "longitude": 110.32
+                        },
+                        {
+                            "latitude": -7.03,
+                            "longitude": 110.315
+                        }
                     ],
                     "soilTypes": [
-                    {
-                        "soilTypeName": "Peat",
-                        "percentage": 0.40
-                    },
-                    {
-                        "soilTypeName": "Alluvial",
-                        "percentage": 0.30
-                    },
-                    {
-                        "soilTypeName": "Laterite",
-                        "percentage": 0.20
-                    },
-                    {
-                        "soilTypeName": "Clay",
-                        "percentage": 0.10
-                    }
+                        {
+                            "soilTypeName": "Alluvial",
+                            "percentage": 0.7
+                        },
+                        {
+                            "soilTypeName": "Silt",
+                            "percentage": 0.3
+                        }
                     ],
                     "landUsages": [
-                    {
-                        "landUsageName": "Forest",
-                        "percentage": 0.65
-                    },
-                    {
-                        "landUsageName": "Water Body",
-                        "percentage": 0.15
-                    },
-                    {
-                        "landUsageName": "Plantation",
-                        "percentage": 0.15
-                    },
-                    {
-                        "landUsageName": "Urban",
-                        "percentage": 0.05
-                    }
+                        {
+                            "landUsageName": "Rice Fields",
+                            "percentage": 0.4
+                        },
+                        {
+                            "landUsageName": "Urban",
+                            "percentage": 0.3
+                        },
+                        {
+                            "landUsageName": "Open",
+                            "percentage": 0.2
+                        },
+                        {
+                            "landUsageName": "Water Body",
+                            "percentage": 0.1
+                        }
                     ],
                     "baseParameters": {
-                    "infiltrationCoefficient": 0.79,
-                    "runoffCoefficient": 0.21,
-                    "soilMoistureCapacity": 285,
-                    "baseflowFactor": 0.57,
-                    "exposedSurfaceFactor": 0.08
+                        "infiltrationCoefficient": 0.6,
+                        "runoffCoefficient": 0.4,
+                        "soilMoistureCapacity": 250.0,
+                        "baseflowFactor": 0.6,
+                        "exposedSurfaceFactor": 0.2,
+                        "soilHeatFluxDensity": 0.08,
+                        "shortcutConstant": 0.04,
+                        "correctionFactor": 1.05,
+                        "aerodynamicRoughnessMultiplier": 1.3,
+                        "staticBuoyancyConstant": 0.02,
+                        "windSensitivityScalingFactor": 1.4,
+                        "angstromRegressionConstant": 0.25,
+                        "albedo": 0.18
                     },
-                    "status": "inactive"
+                    "status": "active"
+                },
+                {
+                    "name": "STA Mangkang Waduk",
+                    "description": "Basin in Kota Semarang, River: Sungai Mangkang",
+                    "country": "Indonesia",
+                    "region": "Central Java",
+                    "riverName": "Sungai Mangkang",
+                    "riverLength": 12.0,
+                    "centerLatitude": -6.975,
+                    "centerLongitude": 110.295,
+                    "area": 1000.0,
+                    "avgElevation": 110.0,
+                    "slopePercent": 10.5,
+                    "polygons": [
+                        {
+                            "latitude": -6.97,
+                            "longitude": 110.298
+                        },
+                        {
+                            "latitude": -6.975,
+                            "longitude": 110.29
+                        },
+                        {
+                            "latitude": -6.98,
+                            "longitude": 110.285
+                        },
+                        {
+                            "latitude": -6.985,
+                            "longitude": 110.29
+                        },
+                        {
+                            "latitude": -6.99,
+                            "longitude": 110.295
+                        },
+                        {
+                            "latitude": -6.985,
+                            "longitude": 110.3
+                        },
+                        {
+                            "latitude": -6.975,
+                            "longitude": 110.302
+                        },
+                        {
+                            "latitude": -6.97,
+                            "longitude": 110.298
+                        }
+                    ],
+                    "soilTypes": [
+                        {
+                            "soilTypeName": "Clay",
+                            "percentage": 0.5
+                        },
+                        {
+                            "soilTypeName": "Alluvial",
+                            "percentage": 0.3
+                        },
+                        {
+                            "soilTypeName": "Silt",
+                            "percentage": 0.2
+                        }
+                    ],
+                    "landUsages": [
+                        {
+                            "landUsageName": "Urban",
+                            "percentage": 0.6
+                        },
+                        {
+                            "landUsageName": "Plantation",
+                            "percentage": 0.2
+                        },
+                        {
+                            "landUsageName": "Rice Fields",
+                            "percentage": 0.2
+                        }
+                    ],
+                    "baseParameters": {
+                        "infiltrationCoefficient": 0.3,
+                        "runoffCoefficient": 0.7,
+                        "soilMoistureCapacity": 180.0,
+                        "baseflowFactor": 0.35,
+                        "exposedSurfaceFactor": 0.5,
+                        "soilHeatFluxDensity": 0.15,
+                        "shortcutConstant": 0.07,
+                        "correctionFactor": 1.2,
+                        "aerodynamicRoughnessMultiplier": 1.05,
+                        "staticBuoyancyConstant": 0.05,
+                        "windSensitivityScalingFactor": 1.7,
+                        "angstromRegressionConstant": 0.25,
+                        "albedo": 0.15
+                    },
+                    "status": "active"
+                },
+                {
+                    "name": "STA Sigotek",
+                    "description": "Basin in Kota Semarang, River: Sungai Sigotek",
+                    "country": "Indonesia",
+                    "region": "Central Java",
+                    "riverName": "Sungai Sigotek",
+                    "riverLength": 9.8,
+                    "centerLatitude": -7.055,
+                    "centerLongitude": 110.355,
+                    "area": 1000.0,
+                    "avgElevation": 165.0,
+                    "slopePercent": 14.0,
+                    "polygons": [
+                        {
+                            "latitude": -7.05,
+                            "longitude": 110.355
+                        },
+                        {
+                            "latitude": -7.055,
+                            "longitude": 110.345
+                        },
+                        {
+                            "latitude": -7.065,
+                            "longitude": 110.34
+                        },
+                        {
+                            "latitude": -7.07,
+                            "longitude": 110.35
+                        },
+                        {
+                            "latitude": -7.075,
+                            "longitude": 110.36
+                        },
+                        {
+                            "latitude": -7.06,
+                            "longitude": 110.365
+                        },
+                        {
+                            "latitude": -7.05,
+                            "longitude": 110.355
+                        }
+                    ],
+                    "soilTypes": [
+                        {
+                            "soilTypeName": "Laterite",
+                            "percentage": 0.5
+                        },
+                        {
+                            "soilTypeName": "Loam",
+                            "percentage": 0.5
+                        }
+                    ],
+                    "landUsages": [
+                        {
+                            "landUsageName": "Forest",
+                            "percentage": 0.4
+                        },
+                        {
+                            "landUsageName": "Plantation",
+                            "percentage": 0.4
+                        },
+                        {
+                            "landUsageName": "Secondary Forest",
+                            "percentage": 0.2
+                        }
+                    ],
+                    "baseParameters": {
+                        "infiltrationCoefficient": 0.55,
+                        "runoffCoefficient": 0.45,
+                        "soilMoistureCapacity": 220.0,
+                        "baseflowFactor": 0.5,
+                        "exposedSurfaceFactor": 0.25,
+                        "soilHeatFluxDensity": 0.09,
+                        "shortcutConstant": 0.03,
+                        "correctionFactor": 1.0,
+                        "aerodynamicRoughnessMultiplier": 1.4,
+                        "staticBuoyancyConstant": 0.01,
+                        "windSensitivityScalingFactor": 1.3,
+                        "angstromRegressionConstant": 0.25,
+                        "albedo": 0.22
+                    },
+                    "status": "active"
                 }
             ]
             
@@ -370,14 +509,14 @@ async def seed_basins() -> None:
                     exposed_surface_factor = Decimal(str(params["exposedSurfaceFactor"])),
                     runoff_coefficient = Decimal(str(params["runoffCoefficient"])),
                     baseflow_factor = Decimal(str(params["baseflowFactor"])),
-                    soil_heat_flux_density = Decimal("0.00"),
-                    shortcut_constant = Decimal("0.66"),
-                    correction_factor = Decimal("1.00"),
-                    aerodynamic_roughness_multiplier = Decimal("1.00"),
-                    static_buoyancy_constant = Decimal("9.00"),
-                    wind_sensitivity_scaling_factor = Decimal("0.34"),
-                    angstrom_regression_constant = Decimal("0.25"),
-                    albedo = Decimal("0.23")
+                    soil_heat_flux_density = Decimal(str(params.get("soilHeatFluxDensity", "0.00"))),
+                    shortcut_constant = Decimal(str(params.get("shortcutConstant", "0.66"))),
+                    correction_factor = Decimal(str(params.get("correctionFactor", "1.00"))),
+                    aerodynamic_roughness_multiplier = Decimal(str(params.get("aerodynamicRoughnessMultiplier", "1.00"))),
+                    static_buoyancy_constant = Decimal(str(params.get("staticBuoyancyConstant", "9.00"))),
+                    wind_sensitivity_scaling_factor = Decimal(str(params.get("windSensitivityScalingFactor", "0.34"))),
+                    angstrom_regression_constant = Decimal(str(params.get("angstromRegressionConstant", "0.25"))),
+                    albedo = Decimal(str(params.get("albedo", "0.23")))
                 ))
 
                 for lu in item["landUsages"]:
