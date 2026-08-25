@@ -146,7 +146,6 @@ class EvapotranspirationService :
         # Convert Solar Radiation (Rs), Sun Shine Hours (n), and Sunlight Fraction
         solar_radiation, sun_shine_hours, sunlight_fraction = self.calc_sun_ray_data(timeserie, extraterrestrial_radiation, sunset_hour_angle)
 
-
         # Calculate Net Radiation
         pre_processor_data = {
             "actual_vapor_pressure" : actual_vapor_pressure,
@@ -164,7 +163,9 @@ class EvapotranspirationService :
             "solar_declanation_angle" : solar_declanation_angle,
             "sunset_hour_angle" : sunset_hour_angle,
             "extraterrestrial_radiation" : extraterrestrial_radiation,
+            "solar_radiation" : solar_radiation,
             "sun_shine_hours" : sun_shine_hours,
+            "sunlight_fraction" : sunlight_fraction,
             "net_radiation" : net_radiation,
             "windspeed_logarithmic_scalling" : windspeed_logarithmic_scalling
         }
@@ -714,7 +715,7 @@ class EvapotranspirationService :
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
-                "annual": annual_normalized_data,
+                "annual": { "annual": { 1: annual_normalized_data } },
                 InputResolution.BIWEEKLY: biweekly_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
@@ -723,7 +724,7 @@ class EvapotranspirationService :
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
-                "annual": annual_normalized_data,
+                "annual": { "annual": { 1: annual_normalized_data } },
                 InputResolution.BIWEEKLY: biweekly_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
@@ -731,7 +732,7 @@ class EvapotranspirationService :
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
-                "annual": annual_normalized_data,
+                "annual": { "annual": { 1: annual_normalized_data } },
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
 
@@ -785,6 +786,12 @@ class EvapotranspirationService :
                     "evapotranspiration": Decimal(0),
                     "observed_discharge_sum": Decimal(0),
                     "observed_discharge_count": 0,
+                    "sun_shine_hours_sum": Decimal(0),
+                    "sun_shine_hours_count": 0,
+                    "sunlight_fraction_sum": Decimal(0),
+                    "sunlight_fraction_count": 0,
+                    "solar_radiation_sum": Decimal(0),
+                    "solar_radiation_count": 0,
                     "total_days": total_days,
                 }
             
@@ -821,6 +828,15 @@ class EvapotranspirationService :
                 aggregate_data[month_key][period_index]["sunlight_fraction_sum"] += Decimal(str(sunlight_fraction))
                 aggregate_data[month_key][period_index]["sunlight_fraction_count"] += 1
 
+            # AVG Solar Radiation
+            solar_radiation = getattr(timeserie, 'solar_radiation', getattr(timeserie, 'solar_radiation_avg', None))
+            if solar_radiation is not None:
+                aggregate_data[month_key][period_index]["solar_radiation_sum"] += Decimal(str(solar_radiation))
+                aggregate_data[month_key][period_index]["solar_radiation_count"] += 1
+            elif timeserie.date in penman_data and "solar_radiation" in penman_data[timeserie.date]:
+                aggregate_data[month_key][period_index]["solar_radiation_sum"] += Decimal(str(penman_data[timeserie.date]["solar_radiation"] or 0))
+                aggregate_data[month_key][period_index]["solar_radiation_count"] += 1
+
             # AVG Obeserved Discharge
             if hasattr(timeserie, 'observed_discharge_q') and timeserie.observed_discharge_q is not None:
                 aggregate_data[month_key][period_index]["observed_discharge_sum"] += Decimal(str(timeserie.observed_discharge_q))
@@ -838,6 +854,24 @@ class EvapotranspirationService :
                 else:
                     aggregate_data[m_key][p_idx]["sun_shine_hours_avg"] = Decimal(0)
 
+                # get mean of sunlight fraction
+                sunlight_fraction_count = aggregate_data[m_key][p_idx]["sunlight_fraction_count"]
+                if sunlight_fraction_count > 0:
+                    aggregate_data[m_key][p_idx]["sunlight_fraction_avg"] = (
+                        aggregate_data[m_key][p_idx]["sunlight_fraction_sum"] / Decimal(str(sunlight_fraction_count))
+                    )
+                else:
+                    aggregate_data[m_key][p_idx]["sunlight_fraction_avg"] = Decimal(0)
+
+                # get mean of solar radiation
+                solar_radiation_count = aggregate_data[m_key][p_idx]["solar_radiation_count"]
+                if solar_radiation_count > 0:
+                    aggregate_data[m_key][p_idx]["solar_radiation_avg"] = (
+                        aggregate_data[m_key][p_idx]["solar_radiation_sum"] / Decimal(str(solar_radiation_count))
+                    )
+                else:
+                    aggregate_data[m_key][p_idx]["solar_radiation_avg"] = Decimal(0)
+
                 # get mean of obeserved discharge
                 observed_discharge_count = aggregate_data[m_key][p_idx]["observed_discharge_count"]
                 if observed_discharge_count > 0:
@@ -848,6 +882,34 @@ class EvapotranspirationService :
                     aggregate_data[m_key][p_idx]["observed_discharge_avg"] = Decimal(0)
 
         # Calculate average rainfall and total_days in annual_aggregate_data
+        annual_aggregate_data["rainfall"] = Decimal(0)
+        annual_aggregate_data["rainyday"] = 0
+        annual_aggregate_data["total_days"] = 0
+        annual_aggregate_data["evapotranspiration"] = Decimal(0)
+        
+        # aggregate each field average
+        sum_fields = ["sun_shine_hours", "sunlight_fraction", "solar_radiation", "observed_discharge"]
+        for f in sum_fields:
+            annual_aggregate_data[f"{f}_sum"] = Decimal(0)
+            annual_aggregate_data[f"{f}_count"] = 0
+            
+        for m_key in aggregate_data:
+            for p_idx in aggregate_data[m_key]:
+                data = aggregate_data[m_key][p_idx]
+                annual_aggregate_data["rainfall"] += data["rainfall"]
+                annual_aggregate_data["rainyday"] += data["rainyday"]
+                annual_aggregate_data["total_days"] += data["total_days"]
+                annual_aggregate_data["evapotranspiration"] += data["evapotranspiration"]
+                
+                for f in sum_fields:
+                    annual_aggregate_data[f"{f}_sum"] += data[f"{f}_sum"]
+                    annual_aggregate_data[f"{f}_count"] += data[f"{f}_count"]
+                    
+        for f in sum_fields:
+            if annual_aggregate_data[f"{f}_count"] > 0:
+                annual_aggregate_data[f"{f}_avg"] = annual_aggregate_data[f"{f}_sum"] / Decimal(str(annual_aggregate_data[f"{f}_count"]))
+            else:
+                annual_aggregate_data[f"{f}_avg"] = Decimal(0)
         
         return aggregate_data, annual_aggregate_data
     

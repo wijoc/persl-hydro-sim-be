@@ -25,6 +25,8 @@ class NormalizedTimeSeries(Base):
     rainfall_in_mm: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     evapotranspiration_in_mm: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     sun_shine_hours: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
+    sunlight_fraction: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    solar_radiation: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
     # temperature_min: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     # temperature_max: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     # temperature_avg: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)

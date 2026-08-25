@@ -195,6 +195,7 @@ class DatasetRepository:
                     result_extraterrestrial_radiation = data.get('extraterrestrial_radiation'),
                     result_solar_radiation = data.get('solar_radiation'),
                     result_sun_shine_hours = data.get('sun_shine_hours'),
+                    result_sunlight_fraction = data.get('sunlight_fraction'),
                     result_net_solar_radiation = data.get('net_solar_radiation'),
                     result_net_short_wave_radiation = data.get('net_shortwave_radiation'),
                     result_clear_sky_radiation = data.get('clear_sky_radiation'),
@@ -228,6 +229,8 @@ class DatasetRepository:
                             rainfall_in_mm = data['rainfall'],
                             evapotranspiration_in_mm = data['evapotranspiration'],
                             sun_shine_hours = data['sun_shine_hours_avg'],
+                            sunlight_fraction = data['sunlight_fraction_avg'],
+                            solar_radiation = data['solar_radiation_avg'],
                             observed_discharge_q = data['observed_discharge_avg'],
                             total_days = data['total_days']
                         )
