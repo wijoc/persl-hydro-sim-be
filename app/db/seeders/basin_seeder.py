@@ -497,7 +497,7 @@ async def seed_basins() -> None:
                 polygons.append(BasinPolygon(
                     uid = uuid.uuid7(),
                     basin_uid = basin_uid,
-                    polygon_geojson = [[p["longitude"], p["latitude"]] for p in item["polygons"]]
+                    polygon_geojson = [[str(p["latitude"]), str(p["longitude"])] for p in item["polygons"]]
                 ))
 
                 params = item["baseParameters"]
