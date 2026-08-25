@@ -147,10 +147,14 @@ class ProjectRepository:
             .where(Project.deleted_at.is_(None))
         )
 
-        # Apply filters safely (assuming exact matches for simple key-value pairs)
-        for key, value in filters.items():
-            if hasattr(Project, key):
-                stmt = stmt.where(getattr(Project, key) == value)
+        # Apply filters
+        status = filters.get("status")
+        if status:
+            stmt = stmt.where(Project.status.in_(status))
+
+        search = filters.get("search")
+        if search:
+            stmt = stmt.where(Project.name.ilike(f"%{search}%"))
 
         result = await self.db.execute(stmt)
         return result.scalar_one()

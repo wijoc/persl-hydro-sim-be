@@ -11,6 +11,8 @@ class DatasetStatus(str, Enum):
     NORMALIZING = "normalizing"
     ON_QUEUE_VALIDATION = "on-queue-validation"
     ON_QUEUE_NORMALIZATION = "on-queue-normalization"
+    ERROR_NORMALIZATION = "normalization-error"
+    ERROR_VALIDATION = "validation-error"
 
 
 class ETSource(str, Enum):

@@ -88,7 +88,7 @@ class DatasetService:
             "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
-            "status": self._parse_csv_enum(query_params.status, Status),
+            "status": self._parse_csv_enum(query_params.status, DatasetStatus),
             "resolution": self._parse_csv_enum(query_params.resolution, InputResolution),
             "et_source": self._parse_csv_enum(query_params.et_source, ETSource),
             "search": query_params.search.strip() if query_params.search else None
@@ -168,3 +168,41 @@ class DatasetService:
         }
 
         return DatasetDetailResponse.model_validate(response_dict)
+
+
+    async def trigger_normalization_on_demand(self, uid: uuid.UUID, background_tasks):
+        from app.modules.datasets.schemas.dataset_data import NormalizationMode
+        dataset = await self.dataset_repository.get_dataset_with_basin_by_uid(uid)
+        if not dataset:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Dataset not found")
+        
+        # Validation for on-demand
+        if dataset.normalization_mode != NormalizationMode.MANUAL.value or dataset.status != DatasetStatus.VALID.value:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = "Dataset is not in a valid state for normalization.")
+            
+        old_status = dataset.status
+        await self.dataset_repository.update_status(uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
+        
+        from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
+        et_service = EvapotranspirationService(self.dataset_repository, self.basin_repository)
+        background_tasks.add_task(et_service.run_normalization, uid, mode=NormalizationMode.MANUAL.value, old_status=old_status)
+        
+        return True
+
+
+    async def process_automatic_normalizations(self, background_tasks):
+        from app.modules.datasets.schemas.dataset_data import NormalizationMode
+        datasets = await self.dataset_repository.get_datasets_for_automatic_normalization()
+        
+        if not datasets:
+            return
+            
+        from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
+        et_service = EvapotranspirationService(self.dataset_repository, self.basin_repository)
+        
+        for dataset in datasets:
+            old_status = dataset.status
+            # Update status if not already on queue
+            if dataset.status != DatasetStatus.ON_QUEUE_NORMALIZATION.value:
+                await self.dataset_repository.update_status(dataset.uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
+            background_tasks.add_task(et_service.run_normalization, dataset.uid, mode=NormalizationMode.AUTOMATIC.value, old_status=old_status)

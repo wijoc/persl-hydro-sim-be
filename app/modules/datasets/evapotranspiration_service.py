@@ -1,75 +1,116 @@
+from app.core.schemas import api_response
 from typing import List
-from app.models.dataset_time_series import Timeseries
+from app.models.dataset_time_series import DatasetTimeSeries as Timeseries
 from decimal import Decimal
 import uuid
 import math
 import calendar
+import logging
 
 from app.modules.datasets.schemas.dataset_data import ETSource, DatasetStatus, InputResolution
 
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.datasets.dataset_repository import DatasetRepository
 
+logger = logging.getLogger(__name__)
 
 class EvapotranspirationService :
     def __init__(self, dataset_repository: DatasetRepository, basin_repository: BasinRepository):
         self.dataset_repository = dataset_repository
         self.basin_repository = basin_repository
 
-    async def run_normalization(self, dataset_uid: uuid.UUID):
+    async def run_normalization(self, dataset_uid: uuid.UUID, mode: str, old_status: str):
+        from app.modules.datasets.schemas.dataset_data import NormalizationMode
+        from datetime import datetime
+        
+        logger.info(f"[{dataset_uid}] Starting {mode} normalization process...")
+        
         # get dataset
         dataset = await self.dataset_repository.get_dataset_with_basin_by_uid(dataset_uid)
         if not dataset:
+            logger.error(f"[{dataset_uid}] Dataset not found")
             raise Exception("Dataset not found")
         elif dataset and dataset.status != DatasetStatus.ON_QUEUE_NORMALIZATION:
+            logger.error(f"[{dataset_uid}] Dataset is in invalid state: {dataset.status}")
             raise Exception("Dataset is not yet available for normalization, please validate dataset first!")
         
         # update dataset status
         await self.dataset_repository.update_status(dataset_uid, DatasetStatus.NORMALIZING)
 
-        # Get inputted timeseries_by_dataset_uid
-        timeseries = await self.dataset_repository.get_timeseries_by_dataset_uid(dataset_uid)
+        try:
+            # Get inputted timeseries_by_dataset_uid
+            timeseries = await self.dataset_repository.get_timeseries_by_dataset_uid(dataset_uid)
+            logger.info(f"[{dataset_uid}] Found {len(timeseries)} timeseries records to normalize.")
 
-        # Prepare Variable to hold normalized data
-        normalized_data = {}
-        penman_data = {}
-        
-        # Loop timeseries 
-        for timeserie in timeseries:
-            # Check what data set et_source
-            if dataset.et_source == ETSource.PENMAN_MONTEITH or dataset.et_source == ETSource.PENMAN_MOD:
-                # Calculate Geographical Data
-                row_geo_data = await self.calc_geographical_per_processor(dataset, timeserie)
+            # Prepare Variable to hold normalized data
+            normalized_data = {}
+            penman_data = {}
+            
+            # Loop timeseries 
+            for timeserie in timeseries:
+                # Check what data set et_source
+                if dataset.et_source_type == ETSource.PENMAN or dataset.et_source_type == ETSource.PENMAN_MOD:
+                    # Calculate Geographical Data
+                    row_geo_data = await self.calc_geographical_per_processor(dataset, timeserie)
 
-                # Calculate ET Potential
-                if dataset.et_source == ETSource.PENMAN_MONTEITH:
-                    row_pet_data = await self.calc_pet_penman_monteith(dataset, timeserie, row_geo_data)
-                elif dataset.et_source == ETSource.PENMAN_MOD:
-                    row_pet_data = await self.calc_pet_penman_modifikasi(dataset, timeserie, row_geo_data)
+                    # Calculate ET Potential
+                    if dataset.et_source_type == ETSource.PENMAN:
+                        row_pet_data = await self.calc_pet_penman_monteith(dataset, timeserie, row_geo_data)
+                    elif dataset.et_source_type == ETSource.PENMAN_MOD:
+                        row_pet_data = await self.calc_pet_penman_modifikasi(dataset, timeserie, row_geo_data)
 
-                # Cache geo data to insert
-                penman_data[timeserie.date] = row_geo_data
-                penman_data[timeserie.date]['et_potensial'] = row_pet_data
-                penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
-            else :
-                # manual ET 
-                if timeserie.date not in penman_data:
-                    penman_data[timeserie.date] = {}
-                penman_data[timeserie.date]['et_potensial'] = timeserie.evapotranspiration_in_mm or 0
-                penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
+                    # Cache geo data to insert
+                    penman_data[timeserie.date] = row_geo_data
+                    penman_data[timeserie.date]['et_potensial'] = row_pet_data
+                    penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
+                else :
+                    # manual ET 
+                    if timeserie.date not in penman_data:
+                        penman_data[timeserie.date] = {}
+                    penman_data[timeserie.date]['et_potensial'] = timeserie.evapotranspiration_in_mm or 0
+                    penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
 
 
-        # Aggregate Data based on dataset resolution
-        normalized_data = await self.aggregate_data(timeseries, penman_data, dataset.resolution)
+            # Aggregate Data based on dataset resolution
+            normalized_data = await self.aggregate_data(timeseries, penman_data, dataset.input_resolution)
 
-        # insert penman data
-        await self.dataset_repository.insert_penman_data(dataset_uid, penman_data)
+            # insert penman data
+            await self.dataset_repository.insert_penman_data(dataset_uid, penman_data)
 
-        # insert normalized-aggregated data
-        await self.dataset_repository.insert_normalized_aggregated_data(dataset_uid, normalized_data)
+            # insert normalized-aggregated data
+            await self.dataset_repository.insert_normalized_aggregated_data(dataset_uid, normalized_data)
 
-        # update dataset status
-        await self.dataset_repository.update_status(dataset_uid, DatasetStatus.NORMALIZED)
+            # update dataset status
+            await self.dataset_repository.update_dataset_status_and_mode(dataset_uid, DatasetStatus.NORMALIZED)
+            # Log success history
+            await self.dataset_repository.insert_normalization_history(
+                dataset_uid=dataset_uid,
+                mode=mode,
+                old_status=old_status,
+                process_status="success",
+                comment=None
+            )
+            logger.info(f"[{dataset_uid}] Successfully completed normalization.")
+        except Exception as e:
+            error_message = str(e)
+            logger.error(f"[{dataset_uid}] Error during normalization: {error_message}")
+            
+            if mode == NormalizationMode.AUTOMATIC.value:
+                # automatic failure
+                await self.dataset_repository.update_status(dataset_uid, DatasetStatus.ERROR_NORMALIZATION)
+            else:
+                # on-demand failure
+                await self.dataset_repository.update_dataset_status_and_mode(dataset_uid, DatasetStatus.ERROR_NORMALIZATION, NormalizationMode.MANUAL.value)
+                
+            # Log error history
+            await self.dataset_repository.insert_normalization_history(
+                dataset_uid = dataset_uid,
+                mode = mode,
+                old_status = old_status,
+                process_status = DatasetStatus.ERROR_NORMALIZATION.value,
+                comment = error_message
+            )
+            raise e
         
     # Calculate Geo pre-processor
     # 
@@ -102,8 +143,9 @@ class EvapotranspirationService :
         # Extraterrestrial Radiation (Ra)
         extraterrestrial_radiation = self.calc_extraterrestrial_radiation(dataset, timeserie, solar_declanation_angle, sunset_hour_angle)
 
-        # Convert Solar Radiation (Rs) Sun Shine Hours (n)
-        sun_shine_hours, solar_radiation = self.calc_sunshine_hours_conversion(timeserie, extraterrestrial_radiation)
+        # Convert Solar Radiation (Rs), Sun Shine Hours (n), and Sunlight Fraction
+        solar_radiation, sun_shine_hours, sunlight_fraction = self.calc_sun_ray_data(timeserie, extraterrestrial_radiation, sunset_hour_angle)
+
 
         # Calculate Net Radiation
         pre_processor_data = {
@@ -452,69 +494,113 @@ class EvapotranspirationService :
         return wind_speed_logarithmic_scalling
         
 
-    def calc_solar_radiation (self, timeserie, extraterrestrial_radiation: Decimal) -> Decimal : 
-        # Formula : 
-        # Rs = (a + b * n) * Ra
-        # where :
-        # Rs = solar radiation
-        # n = sunshine hours
-        # Ra = extraterrestrial radiation
-        # a, b = angstrom regression constant
-        
-        # Get sunshine hours
-        if timeserie.sunshine_hours_min and timeserie.sunshine_hours_max :
-            sunshine_hours = (timeserie.sunshine_hours_min + timeserie.sunshine_hours_max) / 2
-        else:
-            sunshine_hours = timeserie.sunshine_hours
-        
+    def calc_solar_radiation (self, fraction, extraterrestrial_radiation: Decimal) -> Decimal : 
         # Get angstrom regression constant
         regression_constant = {
             'a': Decimal(0.25),
             'b': Decimal(0.50)
         }
+
+        # Formula : 
+        # Rs = (a + b * n) * Ra
+        # where :
+        # Rs = solar radiation
+        # n/N = sunshine hours / max daylength or sunlight fraction
+        # Ra = extraterrestrial radiation
+        # a, b = angstrom regression constant
         
         # Calculate solar radiation
-        solar_radiation = (regression_constant['a'] + regression_constant['b'] * sunshine_hours) * extraterrestrial_radiation
+        solar_radiation = (regression_constant['a'] + regression_constant['b'] * fraction) * extraterrestrial_radiation
         
         return solar_radiation
         
     
-    def calc_sunshine_hours_conversion (self, timeserie, extraterrestrial_radiation: Decimal) -> tuple[Decimal, Decimal]:
-        # Formula : 
-        # n = ((Rs / Ra) - as) / bs
-        # where :
-        # n = sunshine hours
-        # Rs = solar radiation
-        # Ra = extraterrestrial radiation
-        # as, bs = angstrom regression constant
-        
-        # Get solar radiation
-        if timeserie.solar_radiation_min and timeserie.solar_radiation_max :
-            solar_radiation = (timeserie.solar_radiation_min + timeserie.solar_radiation_max) / 2
+    def calc_sun_ray_data(self, timeserie, extraterrestrial_radiation: Decimal, sunset_hour_angle: Decimal) -> tuple[Decimal, Decimal, Decimal]:
+        # Get sunshine hours from time series
+        sunshine_hours_min = getattr(timeserie, 'sunshine_hours_min', None)
+        sunshine_hours_max = getattr(timeserie, 'sunshine_hours_max', None)
+        if sunshine_hours_min and sunshine_hours_max :
+            sun_shine_hours = (sunshine_hours_min + sunshine_hours_max) / 2
         else:
-            solar_radiation = timeserie.solar_radiation
+            sun_shine_hours = getattr(timeserie, 'sunshine_hours', getattr(timeserie, 'sun_shine_hours_avg', None))
+
+        # Get sunlight fraction from timeserie
+        sunlight_fraction_min = getattr(timeserie, 'sunlight_fraction_min', None)
+        sunlight_fraction_max = getattr(timeserie, 'sunlight_fraction_max', None)
+        if sunlight_fraction_min and sunlight_fraction_max :
+            sunlight_fraction = (sunlight_fraction_min + sunlight_fraction_max) / 2
+        else:
+            sunlight_fraction = getattr(timeserie, 'sunlight_fraction', getattr(timeserie, 'sunlight_fraction_avg', None))
+
+        # Get solar radiation
+        solar_radiation_min = getattr(timeserie, 'solar_radiation_min', None)
+        solar_radiation_max = getattr(timeserie, 'solar_radiation_max', None)
+        if solar_radiation_min and solar_radiation_max :
+            solar_radiation = (solar_radiation_min + solar_radiation_max) / 2
+        else:
+            solar_radiation = getattr(timeserie, 'solar_radiation', getattr(timeserie, 'solar_radiation_avg', None))
+
+        # calculate Maximum Day Length (N)
+        maximum_day_length = (Decimal(24) / Decimal(str(math.pi))) * sunset_hour_angle
 
         # Do conversion if data solar_radiation is available and sunshine is not available
         if solar_radiation and solar_radiation > 0:
-            # Get regression constant from setting
-            # TODO : Get regression constant from setting
-            regression_constant = {
-                'as': Decimal(0.25),
-                'bs': Decimal(0.50)
-            }
+            # convert sunshine hours
+            sun_shine_hours = self.convert_sunshine_hours(solar_radiation, extraterrestrial_radiation, maximum_day_length)
 
-            # Calculate sunshine hours
-            sunshine_hours = ((solar_radiation / extraterrestrial_radiation) - regression_constant['as']) / regression_constant['bs']
-        else :
-            # Get sunlightfraction
-            if timeserie.sunlight_fraction_min and timeserie.sunlight_fraction_max :
-                sunshine_hours = (timeserie.sunlight_fraction_min + timeserie.sunlight_fraction_max) / 2
+            # convert sunlight fraction
+            sunlight_fraction = self.convert_sunlight_fraction(solar_radiation, extraterrestrial_radiation)
+        else :            
+            # get both sunshine hours and sunlight fraction
+            fraction = Decimal(0)
+            if sun_shine_hours is not None:
+                if sunlight_fraction is None:
+                    fraction = sun_shine_hours / maximum_day_length
+                    sunlight_fraction = sun_shine_hours / maximum_day_length
+                else:
+                    fraction = sunlight_fraction
             else:
-                sunshine_hours = timeserie.sunlight_fraction
+                if sunlight_fraction is not None:
+                    fraction = sunlight_fraction
+                    sun_shine_hours = sunlight_fraction * maximum_day_length
+                else:
+                    sun_shine_hours = Decimal(0)
+                    sunlight_fraction = Decimal(0)
 
-            solar_radiation = self.calc_solar_radiation(timeserie)
+            # Calculate solar radiation
+            solar_radiation = self.calc_solar_radiation(fraction, extraterrestrial_radiation)
+        
+        return solar_radiation, sun_shine_hours, sunlight_fraction
 
-        return sunshine_hours, solar_radiation
+
+    def convert_sunshine_hours(self, solar_radiation: float, extraterrestrial_radiation: float, max_daylight_hours_N: float) -> float:
+        # Get regression constant from setting
+        # TODO : Get regression constant from setting
+        regression_constant = {
+            'as': Decimal(0.25),
+            'bs': Decimal(0.50)
+        }
+
+        # Compute the fraction first
+        fraction = self.convert_sunlight_fraction(solar_radiation, extraterrestrial_radiation, regression_constant['as'], regression_constant['bs'])
+        
+        # Scale by maximum daylight duration (N)
+        sunshine_hours_n = fraction * max_daylight_hours_N
+
+        # Or using the algebraic inverse (reversal) of the Angstrom-Prescott equation
+        # sunshine_hours = ((solar_radiation / extraterrestrial_radiation) - regression_constant['as']) / regression_constant['bs']
+        
+        return round(sunshine_hours_n, 2)
+
+
+    def convert_sunlight_fraction(self, solar_radiation: float, extraterrestrial_radiation: float, as_const: float = 0.25, bs_const: float = 0.50) -> float:
+        if extraterrestrial_radiation <= 0:
+            return 0.0
+        
+        fraction = ((solar_radiation / extraterrestrial_radiation) - as_const) / bs_const
+        
+        # Boundary guard: fraction must physically stay between 0.0 (0%) and 1.0 (100%)
+        return max(0.0, min(1.0, fraction))
 
     
     def calc_net_radiation(self, timeserie, pre_processor_data: dict, solar_radiation: Decimal) -> Decimal:
@@ -621,9 +707,9 @@ class EvapotranspirationService :
         return net_longwave_radiation
 
 
-    async def aggregate_data(self, timeseries: List[Timeseries], penman_data: dict, result_resolution: str):
+    async def aggregate_data(self, timeseries: List[Timeseries], penman_data: dict, input_resolution: str):
         # Split by input resolution
-        if result_resolution == InputResolution.DAILY.value:
+        if input_resolution == InputResolution.DAILY.value:
             biweekly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
@@ -632,7 +718,7 @@ class EvapotranspirationService :
                 InputResolution.BIWEEKLY: biweekly_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
-        elif result_resolution == InputResolution.BIWEEKLY.value:
+        elif input_resolution == InputResolution.BIWEEKLY.value:
             biweekly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.BIWEEKLY.value)
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
@@ -703,13 +789,13 @@ class EvapotranspirationService :
                 }
             
             # SUM Rainfall
-            aggregate_data[month_key][period_index]["rainfall"] += Decimal(str(timeserie.rainfall or 0))
+            aggregate_data[month_key][period_index]["rainfall"] += Decimal(str(timeserie.rainfall_in_mm or 0))
 
             # Aggregate annual
-            annual_aggregate_data["rainfall"] += Decimal(str(timeserie.rainfall or 0))
+            annual_aggregate_data["rainfall"] += Decimal(str(timeserie.rainfall_in_mm or 0))
             
             # SUM Rainyday
-            if timeserie.rainfall and timeserie.rainfall > 0:
+            if timeserie.rainfall_in_mm and timeserie.rainfall_in_mm > 0:
                 aggregate_data[month_key][period_index]["rainyday"] += 1
 
                 # aggregate annual
@@ -721,13 +807,23 @@ class EvapotranspirationService :
                 aggregate_data[month_key][period_index]["evapotranspiration"] += Decimal(str(penman_data[timeserie.date]["et_potensial"] or 0))
 
             # AVG Sun Shine Hours
-            if timeserie.sun_shine_hours:
-                aggregate_data[month_key][period_index]["sun_shine_hours_sum"] += Decimal(str(timeserie.sun_shine_hours))
+            sun_shine_hours = getattr(timeserie, 'sun_shine_hours', getattr(timeserie, 'sun_shine_hours_avg', None))
+            if sun_shine_hours is not None:
+                aggregate_data[month_key][period_index]["sun_shine_hours_sum"] += Decimal(str(sun_shine_hours))
+                aggregate_data[month_key][period_index]["sun_shine_hours_count"] += 1
+            elif timeserie.date in penman_data and "sun_shine_hours" in penman_data[timeserie.date]:
+                aggregate_data[month_key][period_index]["sun_shine_hours_sum"] += Decimal(str(penman_data[timeserie.date]["sun_shine_hours"] or 0))
                 aggregate_data[month_key][period_index]["sun_shine_hours_count"] += 1
 
+            # AVG Sunlight fraction
+            sunlight_fraction = getattr(timeserie, 'sunlight_fraction', getattr(timeserie, 'sunlight_fraction_avg', None))
+            if sunlight_fraction:
+                aggregate_data[month_key][period_index]["sunlight_fraction_sum"] += Decimal(str(sunlight_fraction))
+                aggregate_data[month_key][period_index]["sunlight_fraction_count"] += 1
+
             # AVG Obeserved Discharge
-            if hasattr(timeserie, 'observed_discharge') and timeserie.observed_discharge is not None:
-                aggregate_data[month_key][period_index]["observed_discharge_sum"] += Decimal(str(timeserie.observed_discharge))
+            if hasattr(timeserie, 'observed_discharge_q') and timeserie.observed_discharge_q is not None:
+                aggregate_data[month_key][period_index]["observed_discharge_sum"] += Decimal(str(timeserie.observed_discharge_q))
                 aggregate_data[month_key][period_index]["observed_discharge_count"] += 1
         
         # Loop aggregate to get observed_discharge_avg

@@ -8,6 +8,11 @@ class Settings(BaseSettings):
     # CORS Settings - comma separated string
     BACKEND_CORS_ORIGINS: str | None = None
 
+    # Worker Settings
+    WORKER_POLL_INTERVAL: int = 30 # in seconds
+    WORKER_BACKEND: str = "local" # local, celery
+    REDIS_URI: str | None = None
+
     @property
     def cors_origins(self) -> list[str]:
         if not self.BACKEND_CORS_ORIGINS:

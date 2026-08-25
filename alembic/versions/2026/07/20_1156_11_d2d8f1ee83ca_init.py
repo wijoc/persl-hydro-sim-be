@@ -1,8 +1,8 @@
 """init
 
-Revision ID: d2d8f1ee83ca
+Revision ID: 30ba48c08f80
 Revises: 
-Create Date: 2026-07-20 11:56:11.119771
+Create Date: 2026-08-25 15:54:19.038614
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = 'd2d8f1ee83ca'
+revision: str = "d2d8f1ee83ca"
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -273,6 +273,18 @@ def upgrade() -> None:
     op.create_index(op.f('ix_calibrations_deleted_by'), 'calibrations', ['deleted_by'], unique=False)
     op.create_index(op.f('ix_calibrations_project_uid'), 'calibrations', ['project_uid'], unique=False)
     op.create_index(op.f('ix_calibrations_updated_by'), 'calibrations', ['updated_by'], unique=False)
+    op.create_table('dataset_normalization_history',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('dataset_uid', sa.UUID(), nullable=False),
+    sa.Column('mode', sa.String(length=20), nullable=False),
+    sa.Column('old_status', sa.String(length=50), nullable=False),
+    sa.Column('process_status', sa.String(length=50), nullable=False),
+    sa.Column('comment', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['dataset_uid'], ['datasets.uid'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_dataset_normalization_history_dataset_uid'), 'dataset_normalization_history', ['dataset_uid'], unique=False)
     op.create_table('dataset_penman_results',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('uid', sa.UUID(), nullable=False),
@@ -679,6 +691,8 @@ def downgrade() -> None:
     op.drop_table('dataset_project_relations')
     op.drop_index(op.f('ix_dataset_penman_results_dataset_uid'), table_name='dataset_penman_results')
     op.drop_table('dataset_penman_results')
+    op.drop_index(op.f('ix_dataset_normalization_history_dataset_uid'), table_name='dataset_normalization_history')
+    op.drop_table('dataset_normalization_history')
     op.drop_index(op.f('ix_calibrations_updated_by'), table_name='calibrations')
     op.drop_index(op.f('ix_calibrations_project_uid'), table_name='calibrations')
     op.drop_index(op.f('ix_calibrations_deleted_by'), table_name='calibrations')

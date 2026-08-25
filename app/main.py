@@ -12,6 +12,7 @@ from app.modules.projects.project_router import router as project_router
 from app.modules.datasets.dataset_router import router as dataset_router
 from app.modules.soil_types.soil_type_router import router as soil_type_router
 from app.modules.land_usages.land_usage_router import router as land_usage_router
+from app.modules.system.system_router import router as system_router
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.config import settings
@@ -20,14 +21,17 @@ from app.core.exceptions import (
     validation_exception_handler,
     unhandled_exception_handler,
 )
-
+from app.core.scheduler import start_scheduler, stop_scheduler
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     # Create tables (dev convenience — replace with Alembic migrations later)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    
+    start_scheduler()
     yield
+    stop_scheduler()
 
 app = FastAPI(
     title = "Hydro Simulation API",
@@ -51,6 +55,7 @@ app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
+
 # Register Routes
 api_router = APIRouter(prefix = "/api/v1")
 api_router.include_router(user_router)
@@ -59,6 +64,7 @@ api_router.include_router(project_router)
 api_router.include_router(dataset_router)
 api_router.include_router(soil_type_router)
 api_router.include_router(land_usage_router)
+api_router.include_router(system_router)
 
 app.include_router(api_router)
 

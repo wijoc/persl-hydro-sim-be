@@ -156,7 +156,7 @@ class DatasetRepository:
 
     async def get_dataset_with_basin_by_uid(self, uid: uuid.UUID) -> Dataset | None:
         stmt = (
-            select(Dataset, Basin.elevation, Basin.center_latitude)
+            select(Dataset, Basin.avg_elevation_in_m, Basin.center_latitude)
             .outerjoin(Basin, Dataset.basin_uid == Basin.uid)
             .where(Dataset.uid == uid, Dataset.deleted_at.is_(None))
         )
@@ -236,4 +236,54 @@ class DatasetRepository:
         if objects_to_insert:
             self.db.add_all(objects_to_insert)
             
+        await self.db.commit()
+
+    async def get_datasets_for_automatic_normalization(self) -> list[Dataset]:
+        from sqlalchemy import or_, and_
+        from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode
+        stmt = select(Dataset).where(
+            Dataset.deleted_at.is_(None),
+            or_(
+                and_(
+                    Dataset.status == DatasetStatus.VALID.value,
+                    Dataset.normalization_mode == NormalizationMode.AUTOMATIC.value
+                ),
+                Dataset.status == DatasetStatus.ON_QUEUE_NORMALIZATION.value
+            )
+        )
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
+    async def update_dataset_status_and_mode(self, dataset_uid: uuid.UUID, status: str, normalization_mode: str = None) -> bool:
+        values = {"status": status}
+        if normalization_mode:
+            values["normalization_mode"] = normalization_mode
+            
+        if status == "normalized":
+            values["normalized_at"] = func.now()
+            
+        stmt = (
+            update(Dataset)
+            .where(Dataset.uid == dataset_uid)
+            .values(**values)
+        )
+        result = await self.db.execute(stmt)
+        await self.db.commit()
+        return result.rowcount > 0
+
+    async def insert_normalization_history(self, dataset_uid: uuid.UUID, mode: str, old_status: str, process_status: str, comment: str | None = None):
+        from app.models.dataset_normalization_history import DatasetNormalizationHistory
+        
+        # truncate comment if too long
+        if comment and len(comment) > 500:
+            comment = comment[:497] + "..."
+            
+        history_record = DatasetNormalizationHistory(
+            dataset_uid=dataset_uid,
+            mode=mode,
+            old_status=old_status,
+            process_status=process_status,
+            comment=comment
+        )
+        self.db.add(history_record)
         await self.db.commit()

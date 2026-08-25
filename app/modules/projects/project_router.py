@@ -50,6 +50,13 @@ async def list_projects(
     service: Annotated[ProjectService, Depends(_get_service)],
     filters: Annotated[ProjectFilter, Depends()]
 ):
+    # Manually extract status to support multiple query params, and handle both : 
+    # status=a&status=b, or 
+    # status[]=a&status[]=b
+    statuses = request.query_params.getlist("status") + request.query_params.getlist("status[]")
+    if statuses:
+        filters.status = ",".join(statuses)
+        
     projects, meta = await service.get_all_projects(filters)
     return ApiResponse(
         status = status.HTTP_200_OK,

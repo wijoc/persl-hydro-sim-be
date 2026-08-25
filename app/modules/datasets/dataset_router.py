@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status, Request, UploadFile, File
+from fastapi import APIRouter, Depends, status, Request, UploadFile, File, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -139,4 +139,32 @@ async def input_dataset_timeseries(
         success = True,
         message = message("dataset.input_timeseries_success"),
         data = dataset
+    )
+
+@router.post(
+    "/{uid}/normalize",
+    response_model = ApiResponse,
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Dataset not found"
+        },
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ApiError,
+            "description": "Dataset is not in a valid state"
+        }
+    }
+)
+async def normalize_dataset(
+    service: Annotated[DatasetService, Depends(_get_service)],
+    uid: uuid.UUID,
+    background_tasks: BackgroundTasks
+):
+    await service.trigger_normalization_on_demand(uid, background_tasks)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("dataset.normalize_enqueued", default="Normalization process enqueued successfully"),
+        data = None
     )
