@@ -26,8 +26,8 @@ class Coordinate(BaseModel):
         populate_by_name = True # "True" to allow both alias and regular field name
     )
 
-    latitude: Decimal
-    longitude: Decimal
+    latitude: str
+    longitude: str
 
 class BasinParameters(BaseModel):
     model_config = ConfigDict(
@@ -43,6 +43,14 @@ class BasinParameters(BaseModel):
     exposed_surface_factor: Decimal
     runoff_coefficient: Decimal
     baseflow_factor: Decimal
+    soil_heat_flux_density: Decimal
+    shortcut_constant: Decimal
+    correction_factor: Decimal
+    aerodynamic_roughness_multiplier: Decimal
+    static_buoyancy_constant: Decimal
+    wind_sensitivity_scaling_factor: Decimal
+    angstrom_regression_constant: Decimal
+    albedo: Decimal
 
 class BasinLandUsages(BaseModel):
     model_config = ConfigDict(
@@ -78,7 +86,7 @@ class BasinSoilTypeInput(BaseModel):
         populate_by_name = True,
     )
 
-    soil_type_uid: uuid.UUID
+    uid: uuid.UUID
     percentage: Annotated[Decimal, Field(ge=0, le=100)]
 
 
@@ -89,5 +97,5 @@ class BasinLandUsageInput(BaseModel):
         populate_by_name = True,
     )
 
-    land_usage_uid: uuid.UUID
+    uid: uuid.UUID
     percentage: Annotated[Decimal, Field(ge=0, le=100)]

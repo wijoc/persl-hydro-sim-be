@@ -259,7 +259,7 @@ class BasinRepository:
         polygon = BasinPolygon(
             uid = uuid.uuid7(),
             basin_uid = basin_uid,
-            polygon_geojson = [[float(c.latitude), float(c.longitude)] for c in data.polygons],
+            polygon_geojson = [[str(c.latitude), str(c.longitude)] for c in data.polygons],
         )
         self.db.add(polygon)
 
@@ -280,7 +280,7 @@ class BasinRepository:
             self.db.add(
                 BasinSoilTypeRelation(
                     basin_uid = basin_uid,
-                    soil_type_uid = soil_type_input.soil_type_uid,
+                    soil_type_uid = soil_type_input.uid,
                     percentage = soil_type_input.percentage,
                 )
             )
@@ -290,7 +290,7 @@ class BasinRepository:
             self.db.add(
                 BasinLandUsageRelation(
                     basin_uid = basin_uid,
-                    land_usage_uid = land_usage_input.land_usage_uid,
+                    land_usage_uid = land_usage_input.uid,
                     percentage = land_usage_input.percentage,
                 )
             )
@@ -326,7 +326,7 @@ class BasinRepository:
         polygon = BasinPolygon(
             uid = uuid.uuid7(),
             basin_uid = basin_uid,
-            polygon_geojson = [[float(c.latitude), float(c.longitude)] for c in data.polygons],
+            polygon_geojson = [[str(c.latitude), str(c.longitude)] for c in data.polygons],
         )
         self.db.add(polygon)
 
