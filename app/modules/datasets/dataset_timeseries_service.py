@@ -380,6 +380,7 @@ class DatasetTimeseriesService:
                 "wind_speed_min": None,
                 "wind_speed_max": None,
                 "wind_speed_avg": None,
+                "wind_speed_height": None,
                 "pressure_min": None,
                 "pressure_max": None,
                 "pressure_avg": None,
@@ -389,6 +390,9 @@ class DatasetTimeseriesService:
                 "sunlight_fraction_min": None,
                 "sunlight_fraction_max": None,
                 "sunlight_fraction_avg": None,
+                "sunshine_hours_min": None,
+                "sunshine_hours_max": None,
+                "sunshine_hours_avg": None,
                 "status": "missing" if is_missing else "valid"
             }
 
@@ -400,6 +404,8 @@ class DatasetTimeseriesService:
                 # 15,16,17: Pressure min,max,avg
                 # 18,19,20: Solar min,max,avg
                 # 21,22,23: Sunlight fraction min,max,avg
+                # 24,25,26: Sunshine hours min,max,avg
+                # 27: Wind speed height
                 
                 # Safe access
                 def get_val(idx):
@@ -442,10 +448,20 @@ class DatasetTimeseriesService:
                     record["sunlight_fraction_max"] = get_val(22)
                     record["sunlight_fraction_avg"] = resolve_penman_attributes(get_val(21), get_val(22), get_val(23))
                     
+                    record["sunshine_hours_min"] = get_val(24)
+                    record["sunshine_hours_max"] = get_val(25)
+                    record["sunshine_hours_avg"] = resolve_penman_attributes(get_val(24), get_val(25), get_val(26))
+                    
+                    record["wind_speed_height"] = get_val(27)
+                    
                     # required check
+                    has_radiation_source = record["solar_radiation_avg"] is not None or \
+                                           record["sunlight_fraction_avg"] is not None or \
+                                           record["sunshine_hours_avg"] is not None
+                    
                     if record["temperature_avg"] is None or record["wind_speed_avg"] is None or \
                        record["humidity_percentage_avg"] is None or record["pressure_avg"] is None or \
-                       (record["solar_radiation_avg"] is None) == (record["sunlight_fraction_avg"] is None) or \
+                       not has_radiation_source or \
                        record["rainfall_in_mm"] is None:
                         is_invalid = True
 

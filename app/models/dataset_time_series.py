@@ -30,6 +30,7 @@ class DatasetTimeSeries(Base):
     wind_speed_min: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     wind_speed_max: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     wind_speed_avg: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
+    wind_speed_height: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     pressure_min: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     pressure_max: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     pressure_avg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
@@ -39,6 +40,9 @@ class DatasetTimeSeries(Base):
     sunlight_fraction_min: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     sunlight_fraction_max: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     sunlight_fraction_avg: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
+    sunshine_hours_min: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
+    sunshine_hours_max: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
+    sunshine_hours_avg: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     observed_discharge_q: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True, default=None)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="draft") # draft, valid, invalid
 
