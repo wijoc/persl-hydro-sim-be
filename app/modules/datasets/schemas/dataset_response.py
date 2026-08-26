@@ -54,6 +54,7 @@ class DatasetResponse(BaseModel):
     date_range: DateRange
     resolution: InputResolution
     status: DatasetStatus
+    basin: DatasetBasinResponse | None = None
     
 
 class DatasetDetailResponse(BaseModel):

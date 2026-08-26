@@ -41,8 +41,8 @@ class DatasetRepository:
             
         return stmt
 
-    async def select_by_filter(self, filters: dict) -> list[Dataset]:
-        stmt = select(Dataset).where(Dataset.deleted_at.is_(None))
+    async def select_by_filter(self, filters: dict) -> list[tuple[Dataset, Basin]]:
+        stmt = select(Dataset, Basin).outerjoin(Basin, Dataset.basin_uid == Basin.uid).where(Dataset.deleted_at.is_(None))
         stmt = self._apply_filters(stmt, filters)
             
         order_by = filters.get("order_by", "created_at")
@@ -61,7 +61,7 @@ class DatasetRepository:
             stmt = stmt.offset(offset).limit(limit)
             
         results = await self.db.execute(stmt)
-        return list(results.scalars().all())
+        return list(results.all())
 
     async def count_by_filter(self, filters: dict) -> int:
         stmt = select(func.count(Dataset.id)).where(Dataset.deleted_at.is_(None))

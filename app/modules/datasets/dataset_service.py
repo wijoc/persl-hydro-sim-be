@@ -98,7 +98,6 @@ class DatasetService:
         allowed_view = {'overview'}
         view = query_params.view if query_params.view in allowed_view else 'overview'
 
-
         total_items = await self.dataset_repository.count_by_filter(safe_filters)
         datasets = await self.dataset_repository.select_by_filter(safe_filters)
         
@@ -106,7 +105,10 @@ class DatasetService:
         # handling date ranges which might need special logic or direct mapping depending on how DatasetResponse is defined.
         # In dataset_response.py, DateRange has start/end strings.
         response_items = []
-        for ds in datasets:
+        for row in datasets:
+            ds = row[0]
+            basin = row[1] if len(row) > 1 else None
+            
             ds_dict = ds.__dict__
             ds_dict["resolution"] = ds.input_resolution
             ds_dict["et_source"] = ds.et_source_type
@@ -114,6 +116,11 @@ class DatasetService:
                 "start": ds.start_date.isoformat() if ds.start_date else "",
                 "end": ds.end_date.isoformat() if ds.end_date else ""
             }
+            if basin:
+                ds_dict["basin"] = {
+                    "uid": basin.uid,
+                    "name": basin.name
+                }
             response_items.append(DatasetResponse.model_validate(ds_dict))
             
         limit = query_params.limit if query_params.limit > 0 else 10
