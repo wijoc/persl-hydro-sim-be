@@ -157,6 +157,36 @@ class DatasetService:
                 "status": ts.status
             })
 
+        normalized_data = None
+        if dataset.status == DatasetStatus.NORMALIZED.value:
+            normalized_records = await self.dataset_repository.get_normalized_data_by_dataset_uid(uid)
+            monthly_data = []
+            biweekly_data = []
+            for record in normalized_records:
+                record_dict = {
+                    "date": record.date.isoformat() if record.date else "",
+                    "periode_index": record.periode_index,
+                    "resolution": record.resolution,
+                    "rainy_days": record.rainy_days,
+                    "rainfall_in_mm": record.rainfall_in_mm,
+                    "evapotranspiration_in_mm": record.evapotranspiration_in_mm,
+                    "sun_shine_hours": record.sun_shine_hours,
+                    "sunlight_fraction": record.sunlight_fraction,
+                    "solar_radiation": record.solar_radiation,
+                    "observed_discharge_q": record.observed_discharge_q,
+                    "total_days": record.total_days
+                }
+                if record.resolution == "monthly":
+                    monthly_data.append(record_dict)
+                elif record.resolution == "biweekly":
+                    biweekly_data.append(record_dict)
+            
+            normalized_data = {
+                "monthly": monthly_data
+            }
+            if dataset.input_resolution == InputResolution.DAILY.value:
+                normalized_data["biweekly"] = biweekly_data
+
         response_dict = {
             "uid": dataset.uid,
             "name": dataset.name,
@@ -171,7 +201,8 @@ class DatasetService:
                 "uid": basin.uid,
                 "name": basin.name
             },
-            "timeseries": mapped_timeseries
+            "timeseries": mapped_timeseries,
+            "normalized": normalized_data
         }
 
         return DatasetDetailResponse.model_validate(response_dict)

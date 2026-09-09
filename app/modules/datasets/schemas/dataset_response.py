@@ -57,6 +57,33 @@ class DatasetResponse(BaseModel):
     basin: DatasetBasinResponse | None = None
     
 
+class NormalizedDataRecordResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True
+    )
+    date: FormattedDatetime
+    periode_index: int
+    resolution: str
+    rainy_days: int
+    rainfall_in_mm: Decimal | None = None
+    evapotranspiration_in_mm: Decimal | None = None
+    sun_shine_hours: Decimal | None = None
+    sunlight_fraction: Decimal | None = None
+    solar_radiation: Decimal | None = None
+    observed_discharge_q: Decimal | None = None
+    total_days: int
+
+class NormalizedDataResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True, 
+        alias_generator = to_camel,
+        populate_by_name = True
+    )
+    monthly: list[NormalizedDataRecordResponse]
+    biweekly: list[NormalizedDataRecordResponse] | None = None
+
 class DatasetDetailResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True, 
@@ -72,3 +99,4 @@ class DatasetDetailResponse(BaseModel):
     status: DatasetStatus
     basin: DatasetBasinResponse
     timeseries: list[DatasetTimeseriesResponse]
+    normalized: NormalizedDataResponse | None = None

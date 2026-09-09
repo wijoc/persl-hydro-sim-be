@@ -241,6 +241,12 @@ class DatasetRepository:
             
         await self.db.commit()
 
+    async def get_normalized_data_by_dataset_uid(self, dataset_uid: uuid.UUID):
+        from app.models.normalized_time_series import NormalizedTimeSeries
+        stmt = select(NormalizedTimeSeries).where(NormalizedTimeSeries.dataset_uid == dataset_uid).order_by(NormalizedTimeSeries.date.asc(), NormalizedTimeSeries.periode_index.asc())
+        results = await self.db.execute(stmt)
+        return list(results.scalars().all())
+
     async def get_datasets_for_automatic_normalization(self) -> list[Dataset]:
         from sqlalchemy import or_, and_
         from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode
