@@ -8,7 +8,7 @@ from app.models.dataset import Dataset
 from app.models.basin import Basin
 
 async def seed_datasets() -> None:
-    """Insert sample datasets if the table is empty."""
+    # Insert sample datasets if the table is empty.
     async with async_session() as session:
         dataset_count = await session.scalar(select(func.count()).select_from(Dataset))
         if dataset_count == 0:

@@ -5,6 +5,7 @@ from app.db.seeders.land_usage_seeder import seed_land_usages
 from app.db.seeders.basin_seeder import seed_basins
 from app.db.seeders.dataset_seeder import seed_datasets
 from app.db.seeders.dataset_timeseries_seeder import seed_dataset_timeseries
+from app.db.seeders.project_seeder import seed_projects
 
 
 async def main() -> None:
@@ -22,8 +23,11 @@ async def main() -> None:
     print("\n--- 4/5: Running dataset_seeder ---")
     await seed_datasets()
     
-    print("\n--- 5/5: Running dataset_timeseries_seeder ---")
+    print("\n--- 5/6: Running dataset_timeseries_seeder ---")
     await seed_dataset_timeseries()
+    
+    print("\n--- 6/6: Running project_seeder ---")
+    await seed_projects()
     
     print("\nAll specified seeders executed successfully.")
 

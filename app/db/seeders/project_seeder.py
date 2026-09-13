@@ -10,10 +10,12 @@ from app.models.user import User
 from app.models.project_basin_parameter import ProjectBasinParameter
 from app.models.project_method_parameter import ProjectMethodParameter
 from app.models.basin_parameter import BasinParameters
+from app.models.dataset import Dataset
+from app.models.dataset_project_relation import DatasetProjectRelation
 
 
 async def seed_projects() -> None:
-    """Insert sample projects, basin parameters, and method parameters if empty."""
+    # Insert sample projects, basin parameters, and method parameters if empty.
     async with async_session() as session:
         project_count = await session.scalar(select(func.count()).select_from(Project))
         if project_count == 0:
@@ -37,10 +39,10 @@ async def seed_projects() -> None:
                 Project(
                     uid = project_1_uid,
                     basin_uid = basins[0].uid,
-                    name = "Citarum Flood Mitigation Study",
-                    description = "A comprehensive simulation to study flood mitigation strategies in the Upper Citarum Basin.",
+                    name = "DAS Plumbon Flood Mitigation Study",
+                    description = "A comprehensive simulation to study flood mitigation strategies in the DAS Plumbon Basin.",
                     simulation_resolution = "biweekly",
-                    method = ["fj-mock", "nreca"],
+                    methods = ["fj-mock", "nreca"],
                     is_scenario = False,
                     status = "active",
                     created_by = user_uid
@@ -48,10 +50,10 @@ async def seed_projects() -> None:
                 Project(
                     uid = project_2_uid,
                     basin_uid = basins[1 % len(basins)].uid,
-                    name = "Brantas Highland Water Quality",
-                    description = "Scenario analysis for water quality improvement in agricultural areas.",
+                    name = "DAS Bringin Highland Water Quality",
+                    description = "Scenario analysis for water quality improvement in agricultural areas within the DAS Bringin Basin.",
                     simulation_resolution = "monthly",
-                    method = ["nreca"],
+                    methods = ["nreca"],
                     is_scenario = True,
                     status = "draft",
                     created_by = user_uid
@@ -71,13 +73,21 @@ async def seed_projects() -> None:
                             soil_moisture_capacity_mm = basin_param.soil_moisture_capacity_in_mm,
                             baseflow_factor = basin_param.baseflow_factor,
                             exposed_surface_factor = basin_param.exposed_surface_factor,
+                            soil_heat_flux_density = basin_param.soil_heat_flux_density,
+                            shortcut_constant = basin_param.shortcut_constant,
+                            correction_factor = basin_param.correction_factor,
+                            aerodynamic_roughness_multiplier = basin_param.aerodynamic_roughness_multiplier,
+                            static_buoyancy_constant = basin_param.static_buoyancy_constant,
+                            wind_sensitivity_scaling_factor = basin_param.wind_sensitivity_scaling_factor,
+                            angstrom_regression_constant = basin_param.angstrom_regression_constant,
+                            albedo = basin_param.albedo,
                             basin_default_parameters = ["infiltration_coefficient", "runoff_coefficient"],
                             created_by = user_uid
                         )
                     )
             
             project_method_parameters = []
-            # For Citarum (project_1), methods: fj-mock, nreca
+            # For project_1, methods: fj-mock, nreca
             project_method_parameters.extend([
                 ProjectMethodParameter(
                     uid = uuid.uuid7(),
@@ -104,7 +114,7 @@ async def seed_projects() -> None:
                     created_by = user_uid
                 )
             ])
-            # For Brantas (project_2), methods: nreca
+            # For project_2, methods: nreca
             project_method_parameters.extend([
                 ProjectMethodParameter(
                     uid = uuid.uuid7(),
@@ -127,6 +137,18 @@ async def seed_projects() -> None:
             session.add_all(projects)
             session.add_all(project_basin_parameters)
             session.add_all(project_method_parameters)
+
+            dataset = await session.scalar(select(Dataset).limit(1))
+            if dataset:
+                dataset_project_relations = [
+                    DatasetProjectRelation(
+                        uid = uuid.uuid7(),
+                        dataset_uid = dataset.uid,
+                        project_uid = project_1_uid,
+                        created_by = user_uid
+                    )
+                ]
+                session.add_all(dataset_project_relations)
             
             await session.commit()
             print("Projects, Basin Parameters, and Method Parameters seeded successfully.")
