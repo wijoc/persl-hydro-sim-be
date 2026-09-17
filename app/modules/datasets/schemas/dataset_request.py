@@ -14,7 +14,8 @@ class DatasetFilter(PaginationRequest):
         populate_by_name = True,
     )
 
-    status: str | None = Field(default = None, validation_alias = AliasChoices("status", "status[]"))
     view: str | None = "overview"
+    status: str | None = Field(default = None, validation_alias = AliasChoices("status", "status[]"))
     resolution: str | None = Field(default = None, validation_alias = AliasChoices("resolution", "resolution[]"))
     et_source: str | None = Field(default = None, validation_alias = AliasChoices("et_source", "et_source[]"))
+    basin: str | None = Field(default = None, validation_alias = AliasChoices("basin", "basin[]", "basin_uid", "basin_uid[]"))

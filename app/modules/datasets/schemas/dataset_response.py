@@ -6,13 +6,13 @@ from pydantic import BaseModel, Field, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from app.modules.basins.schemas.basin_responses import BasinOptionResponse
-from app.shared.schemas import PaginationResponse, FormattedDatetime
+from app.shared.schemas import PaginationResponse, FormattedDatetime, FormattedDate
 from app.modules.datasets.schemas.dataset_data import ETSource, InputResolution, DatasetStatus
 
 
 class DateRange(BaseModel):
-    start: FormattedDatetime
-    end: FormattedDatetime
+    start: FormattedDate
+    end: FormattedDate
 
 
 class DatasetBasinResponse(BaseModel):

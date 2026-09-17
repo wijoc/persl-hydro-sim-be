@@ -26,6 +26,7 @@ class DatasetRepository:
         results = await self.db.execute(select(Dataset).where(Dataset.deleted_at.is_(None)).order_by(Dataset.created_at.desc()))
         return results.scalars().all()
     
+    # Implement filter for where query
     def _apply_filters(self, stmt, filters: dict):
         if status := filters.get("status"):
             stmt = stmt.where(Dataset.status.in_(status))
@@ -35,6 +36,9 @@ class DatasetRepository:
             
         if et_source := filters.get("et_source"):
             stmt = stmt.where(Dataset.et_source_type.in_(et_source))
+            
+        if basin_uid := filters.get("basin_uid"):
+            stmt = stmt.where(Dataset.basin_uid.in_(basin_uid))
             
         if search := filters.get("search"):
             stmt = stmt.where(Dataset.name.ilike(f"%{search}%"))

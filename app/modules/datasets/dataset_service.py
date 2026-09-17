@@ -16,6 +16,7 @@ from app.modules.datasets.schemas.dataset_response import DatasetResponse
 from app.modules.datasets.schemas.dataset_data import DatasetStatus, ETSource, InputResolution
 
 from app.shared.schemas import PaginationResponse
+from app.shared.utils.string_util import StringUtil
 
 import logging
 import math
@@ -65,15 +66,6 @@ class DatasetService:
         )
 
 
-    def _parse_csv_enum(self, value_str: str | None, enum_class) -> list[str] | None:
-        """Helper to parse a comma-separated string into a list of valid enum values."""
-        if not value_str:
-            return None
-        allowed = {e.value for e in enum_class}
-        parsed = [v.strip() for v in value_str.split(",") if v.strip() in allowed]
-        return parsed if parsed else None
-
-
     async def get_all_dataset(self, query_params: DatasetFilter) -> tuple[list[DatasetResponse], PaginationResponse | None]:
         # Whitelist of allowed sortable columns
         allowed_order_by = {"created_at", "name", "status"}
@@ -88,11 +80,25 @@ class DatasetService:
             "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
-            "status": self._parse_csv_enum(query_params.status, DatasetStatus),
-            "resolution": self._parse_csv_enum(query_params.resolution, InputResolution),
-            "et_source": self._parse_csv_enum(query_params.et_source, ETSource),
             "search": query_params.search.strip() if query_params.search else None
         }
+        logger.debug("safe_filters => %s", safe_filters)
+
+        # prepare status filter
+        if status_filters := StringUtil.get_valid_enum_values(query_params.status, DatasetStatus):
+            safe_filters["status"] = status_filters
+
+        # prepare input resolution filter 
+        if resolution_filters := StringUtil.get_valid_enum_values(query_params.resolution, InputResolution):
+            safe_filters["resolution"] = resolution_filters
+            
+        # prepare et source filter
+        if et_source_filters := StringUtil.get_valid_enum_values(query_params.et_source, ETSource):
+            safe_filters["et_source"] = et_source_filters
+            
+        # prepare basin filter
+        if query_params.basin:
+            safe_filters["basin_uid"] = [b.strip() for b in query_params.basin.split(",") if b.strip()]
 
         # Sanitize filter view
         allowed_view = {'overview'}
