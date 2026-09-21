@@ -15,6 +15,12 @@ class DateRange(BaseModel):
     end: FormattedDate
 
 
+class MetricState(BaseModel):
+    min: Decimal | None = None
+    max: Decimal | None = None
+    avg: Decimal | None = None
+
+
 class DatasetBasinResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True, 
@@ -34,10 +40,16 @@ class DatasetTimeseriesResponse(BaseModel):
     )
 
     date: FormattedDatetime
-    rainfall: Decimal
-    et: Decimal | None = None
-    temperature: Decimal
-    observed_discharge: Decimal | None = None
+    rainfall_in_mm: Decimal | None = None
+    evapotranspiration_in_mm: Decimal | None = None
+    temperature: MetricState | None = None
+    humidity: MetricState | None = None
+    wind_speed: MetricState | None = None
+    pressure: MetricState | None = None
+    solar_radiation: Decimal | None = None
+    sunlight_fraction: Decimal | None = None
+    sun_shine_hours: Decimal | None = None
+    observed_discharge_q: Decimal | None = None
     status: str
     
 
@@ -69,11 +81,16 @@ class NormalizedDataRecordResponse(BaseModel):
     rainy_days: int
     rainfall_in_mm: Decimal | None = None
     evapotranspiration_in_mm: Decimal | None = None
-    sun_shine_hours: Decimal | None = None
-    sunlight_fraction: Decimal | None = None
+    temperature: Decimal | None = None
+    humidity: Decimal | None = None
+    wind_speed: Decimal | None = None
+    pressure: Decimal | None = None
     solar_radiation: Decimal | None = None
+    sunlight_fraction: Decimal | None = None
+    sun_shine_hours: Decimal | None = None
     observed_discharge_q: Decimal | None = None
     total_days: int
+
 
 class NormalizedDataResponse(BaseModel):
     model_config = ConfigDict(
@@ -83,6 +100,7 @@ class NormalizedDataResponse(BaseModel):
     )
     monthly: list[NormalizedDataRecordResponse]
     biweekly: list[NormalizedDataRecordResponse] | None = None
+
 
 class DatasetDetailResponse(BaseModel):
     model_config = ConfigDict(

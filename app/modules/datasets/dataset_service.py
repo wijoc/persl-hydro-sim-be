@@ -156,10 +156,32 @@ class DatasetService:
         for ts in timeseries_records:
             mapped_timeseries.append({
                 "date": ts.date.isoformat() if ts.date else "",
-                "rainfall": ts.rainfall_in_mm,
-                "et": ts.evapotranspiration_in_mm,
-                "temperature": ts.temperature_avg,
-                "observed_discharge": ts.observed_discharge_q,
+                "rainfall_in_mm": ts.rainfall_in_mm,
+                "evapotranspiration_in_mm": ts.evapotranspiration_in_mm,
+                "temperature": {
+                    "min": ts.temperature_min,
+                    "max": ts.temperature_max,
+                    "avg": ts.temperature_avg
+                } if any(v is not None for v in (ts.temperature_min, ts.temperature_max, ts.temperature_avg)) else None,
+                "humidity": {
+                    "min": ts.humidity_percentage_min,
+                    "max": ts.humidity_percentage_max,
+                    "avg": ts.humidity_percentage_avg
+                } if any(v is not None for v in (ts.humidity_percentage_min, ts.humidity_percentage_max, ts.humidity_percentage_avg)) else None,
+                "wind_speed": {
+                    "min": ts.wind_speed_min,
+                    "max": ts.wind_speed_max,
+                    "avg": ts.wind_speed_avg
+                } if any(v is not None for v in (ts.wind_speed_min, ts.wind_speed_max, ts.wind_speed_avg)) else None,
+                "pressure": {
+                    "min": ts.pressure_min,
+                    "max": ts.pressure_max,
+                    "avg": ts.pressure_avg
+                } if any(v is not None for v in (ts.pressure_min, ts.pressure_max, ts.pressure_avg)) else None,
+                "solar_radiation": getattr(ts, "solar_radiation", ts.solar_radiation_avg),
+                "sunlight_fraction": getattr(ts, "sunlight_fraction", ts.sunlight_fraction_avg),
+                "sun_shine_hours": getattr(ts, "sun_shine_hours", getattr(ts, "sunshine_hours_avg", None)),
+                "observed_discharge_q": ts.observed_discharge_q,
                 "status": ts.status
             })
 
@@ -176,9 +198,13 @@ class DatasetService:
                     "rainy_days": record.rainy_days,
                     "rainfall_in_mm": record.rainfall_in_mm,
                     "evapotranspiration_in_mm": record.evapotranspiration_in_mm,
-                    "sun_shine_hours": record.sun_shine_hours,
-                    "sunlight_fraction": record.sunlight_fraction,
+                    "temperature": getattr(record, "temperature", getattr(record, "temperature_avg", None)),
+                    "humidity": getattr(record, "humidity", getattr(record, "humidity_percentage_avg", None)),
+                    "wind_speed": getattr(record, "wind_speed", getattr(record, "wind_speed_avg", None)),
+                    "pressure": getattr(record, "pressure", getattr(record, "pressure_avg", None)),
                     "solar_radiation": record.solar_radiation,
+                    "sunlight_fraction": record.sunlight_fraction,
+                    "sun_shine_hours": record.sun_shine_hours,
                     "observed_discharge_q": record.observed_discharge_q,
                     "total_days": record.total_days
                 }

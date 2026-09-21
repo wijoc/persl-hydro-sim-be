@@ -15,6 +15,13 @@ class DatasetStatus(str, Enum):
     ERROR_VALIDATION = "validation-error"
 
 
+class DatasetTimeSeriesStatus(str, Enum):
+    MISSING = "missing"
+    VALID = "valid"
+    INVALID = "invalid"
+    PENDING = "pending"
+
+
 class ETSource(str, Enum):
     MANUAL = "manual"
     PENMAN = "penman-montheit" # Penman Montheit Equation

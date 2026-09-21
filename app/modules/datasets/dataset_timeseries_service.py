@@ -11,7 +11,7 @@ from app.models.dataset import Dataset
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
 from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
-from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode, DatasetTimeSeriesStatus
 
 
 class DatasetTimeseriesService:
@@ -134,7 +134,7 @@ class DatasetTimeseriesService:
             "rainfall_in_mm": data.rainfall,
             "observed_discharge_q": data.observed_discharge,
             "evapotranspiration_in_mm": evapotranspiration_in_mm,
-            "status": "valid",
+            "status": DatasetTimeSeriesStatus.VALID.value,
             "temperature_avg": data.penman.temperature.avg if data.penman and data.penman.temperature.mode == "avg" else None,
             "temperature_min": data.penman.temperature.min if data.penman and data.penman.temperature.mode == "min_max" else None,
             "temperature_max": data.penman.temperature.max if data.penman and data.penman.temperature.mode == "min_max" else None,
@@ -393,7 +393,7 @@ class DatasetTimeseriesService:
                 "sunshine_hours_min": None,
                 "sunshine_hours_max": None,
                 "sunshine_hours_avg": None,
-                "status": "missing" if is_missing else "valid"
+                "status": DatasetTimeSeriesStatus.MISSING.value if is_missing else DatasetTimeSeriesStatus.VALID.value
             }
 
             if not is_missing:
@@ -466,7 +466,7 @@ class DatasetTimeseriesService:
                         is_invalid = True
 
                 if is_invalid:
-                    record["status"] = "invalid"
+                    record["status"] = DatasetTimeSeriesStatus.INVALID.value
 
             if is_missing:
                 has_missing = True
