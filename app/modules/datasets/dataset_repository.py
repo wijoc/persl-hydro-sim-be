@@ -110,13 +110,13 @@ class DatasetRepository:
         result = await self.db.execute(stmt)
         existing_records = result.scalars().all()
         
-        # Create a mapping (dataset_uid, date, periode_index) -> record
+        # Create a mapping (dataset_uid, date, period_index) -> record
         # Note: date from db is datetime, date from payload is date/datetime. Normalize to date string for comparison
         existing_map = {
             (
                 str(r.dataset_uid), 
                 r.date.strftime("%Y-%m-%d") if isinstance(r.date, datetime) else str(r.date),
-                r.periode_index
+                r.period_index
             ): r
             for r in existing_records
         }
@@ -126,7 +126,7 @@ class DatasetRepository:
             # Handle date format for matching
             d_val = data["date"]
             d_str = d_val.strftime("%Y-%m-%d") if isinstance(d_val, (datetime, datetime.date)) else str(d_val)
-            key = (str(data["dataset_uid"]), d_str, data.get("periode_index", 0))
+            key = (str(data["dataset_uid"]), d_str, data.get("period_index", 0))
             
             if key in existing_map:
                 # Update existing record
@@ -191,7 +191,7 @@ class DatasetRepository:
                     uid = uuid.uuid7(),
                     dataset_uid = dataset_uid,
                     result_date = date,
-                    periode_index = data.get('periode_index', 1),
+                    period_index = data.get('period_index', 1),
                     result_saturation_vapor_pressure = data.get('saturation_vapor_pressure'),
                     result_actual_vapor_pressure = data.get('actual_vapor_pressure'),
                     result_solar_declination_angle = data.get('solar_declanation_angle'),
@@ -227,7 +227,7 @@ class DatasetRepository:
                             uid = uuid.uuid7(),
                             dataset_uid = dataset_uid,
                             date = data['date'],
-                            periode_index = data['period_index'],
+                            period_index = data['period_index'],
                             resolution = resolution.value if hasattr(resolution, 'value') else resolution,
                             rainy_days = data['rainyday'],
                             rainfall_in_mm = data['rainfall'],
@@ -245,9 +245,10 @@ class DatasetRepository:
             
         await self.db.commit()
 
-    async def get_normalized_data_by_dataset_uid(self, dataset_uid: uuid.UUID):
+    async def get_normalized_data_by_dataset_uid(self, dataset_uid: uuid.UUID | str):
         from app.models.normalized_time_series import NormalizedTimeSeries
-        stmt = select(NormalizedTimeSeries).where(NormalizedTimeSeries.dataset_uid == dataset_uid).order_by(NormalizedTimeSeries.date.asc(), NormalizedTimeSeries.periode_index.asc())
+        uid_val = uuid.UUID(str(dataset_uid)) if not isinstance(dataset_uid, uuid.UUID) else dataset_uid
+        stmt = select(NormalizedTimeSeries).where(NormalizedTimeSeries.dataset_uid == uid_val).order_by(NormalizedTimeSeries.date.asc(), NormalizedTimeSeries.period_index.asc())
         results = await self.db.execute(stmt)
         return list(results.scalars().all())
 

@@ -400,7 +400,7 @@ async def seed_dataset_timeseries() -> None:
                     uid = uuid.uuid7(),
                     dataset_uid = dataset.uid,
                     date = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo = timezone.utc),
-                    periode_index = period_idx,
+                    period_index = period_idx,
                     rainy_days = rainy_days,
                     rainfall_in_mm = Decimal(rainfall) if rainfall is not None else None,
                     evapotranspiration_in_mm = None,

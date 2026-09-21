@@ -16,7 +16,7 @@ class DatasetPenmanResult(Base):
     dataset_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.uid", ondelete="CASCADE"), index=True, nullable=False)
 
     result_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    periode_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    period_index: Mapped[int] = mapped_column(Integer, nullable=False)
 
     result_saturation_vapor_pressure: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
     result_actual_vapor_pressure: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)

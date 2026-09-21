@@ -17,7 +17,7 @@ class NormalizedTimeSeries(Base):
     dataset_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.uid", ondelete="CASCADE"), index=True, nullable=False)
 
     date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    periode_index: Mapped[int] = mapped_column(Integer, nullable=False, default=1) # 1: for first part of the month (0-14), 2: second part of the month (15-30/31)
+    period_index: Mapped[int] = mapped_column(Integer, nullable=False, default=1) # 1: for first part of the month (0-14), 2: second part of the month (15-30/31)
     total_days: Mapped[int] = mapped_column(Integer, nullable=False)
     resolution: Mapped[str] = mapped_column(String(20), nullable=False) # biweekly, monthly
 

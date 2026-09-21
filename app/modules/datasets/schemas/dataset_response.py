@@ -76,7 +76,7 @@ class NormalizedDataRecordResponse(BaseModel):
         populate_by_name = True
     )
     date: FormattedDatetime
-    periode_index: int
+    period_index: int
     resolution: str
     rainy_days: int
     rainfall_in_mm: Decimal | None = None

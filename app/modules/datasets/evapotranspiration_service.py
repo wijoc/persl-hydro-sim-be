@@ -62,13 +62,13 @@ class EvapotranspirationService :
                     # Cache geo data to insert
                     penman_data[timeserie.date] = row_geo_data
                     penman_data[timeserie.date]['et_potensial'] = row_pet_data
-                    penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
+                    penman_data[timeserie.date]['period_index'] = timeserie.period_index
                 else :
                     # manual ET 
                     if timeserie.date not in penman_data:
                         penman_data[timeserie.date] = {}
                     penman_data[timeserie.date]['et_potensial'] = timeserie.evapotranspiration_in_mm or 0
-                    penman_data[timeserie.date]['periode_index'] = timeserie.periode_index
+                    penman_data[timeserie.date]['period_index'] = timeserie.period_index
 
 
             # Aggregate Data based on dataset resolution

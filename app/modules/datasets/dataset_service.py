@@ -185,15 +185,15 @@ class DatasetService:
                 "status": ts.status
             })
 
+        normalized_records = await self.dataset_repository.get_normalized_data_by_dataset_uid(uid)
         normalized_data = None
-        if dataset.status == DatasetStatus.NORMALIZED.value:
-            normalized_records = await self.dataset_repository.get_normalized_data_by_dataset_uid(uid)
+        if normalized_records:
             monthly_data = []
             biweekly_data = []
             for record in normalized_records:
                 record_dict = {
                     "date": record.date.isoformat() if record.date else "",
-                    "periode_index": record.periode_index,
+                    "period_index": record.period_index,
                     "resolution": record.resolution,
                     "rainy_days": record.rainy_days,
                     "rainfall_in_mm": record.rainfall_in_mm,
@@ -216,8 +216,13 @@ class DatasetService:
             normalized_data = {
                 "monthly": monthly_data
             }
-            if dataset.input_resolution == InputResolution.DAILY.value:
+            if biweekly_data or str(dataset.input_resolution).lower() in [InputResolution.DAILY.value, InputResolution.BIWEEKLY.value]:
                 normalized_data["biweekly"] = biweekly_data
+        elif str(dataset.status).lower() == DatasetStatus.NORMALIZED.value:
+            normalized_data = {
+                "monthly": [],
+                "biweekly": [] if str(dataset.input_resolution).lower() in [InputResolution.DAILY.value, InputResolution.BIWEEKLY.value] else None
+            }
 
         response_dict = {
             "uid": dataset.uid,

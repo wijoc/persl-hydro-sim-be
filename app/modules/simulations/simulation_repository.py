@@ -107,7 +107,7 @@ class SimulationRepository:
                 simulation_uid = simulation_uid,
                 simulation_parameter_uid = sim_param_uid,
                 result_date = date,
-                periode_index = period_index,
+                period_index = period_index,
                 rainy_days = normalized_dataset.get('raindays', normalized_dataset.get('rainyday', 0)),
                 rainfall_in_mm = normalized_dataset.get('rainfall_in_mm'),
                 evapotranspiration_in_mm = normalized_dataset.get('evapotranspiration_in_mm'),
