@@ -71,10 +71,17 @@ class ProjectRepository:
                 Project.created_at,
                 Basin.uid.label("basin_uid"),
                 Basin.name.label("basin_name"),
+                Dataset.uid.label("dataset_uid"),
+                Dataset.name.label("dataset_name"),
+                Dataset.input_resolution.label("dataset_input_resolution"),
+                Dataset.start_date.label("dataset_start_date"),
+                Dataset.end_date.label("dataset_end_date"),
                 last_simulation_subq.c.started_at.label("last_simulation_run"),
                 next_simulation_subq.c.scheduled_at.label("next_simulation_schedule"),
             )
             .outerjoin(Basin, Basin.uid == Project.basin_uid)
+            .outerjoin(DatasetProjectRelation, (DatasetProjectRelation.project_uid == Project.uid) & (DatasetProjectRelation.deleted_at.is_(None)))
+            .outerjoin(Dataset, (Dataset.uid == DatasetProjectRelation.dataset_uid) & (Dataset.deleted_at.is_(None)))
             .outerjoin(last_simulation_subq, true())
             .outerjoin(next_simulation_subq, true())
             .where(Project.deleted_at.is_(None))
@@ -118,6 +125,21 @@ class ProjectRepository:
                 "uid": row_dict.pop("basin_uid", None),
                 "name": row_dict.pop("basin_name", None),
             }
+            if row_dict.get("dataset_uid"):
+                row_dict["dataset"] = {
+                    "uid": row_dict.pop("dataset_uid"),
+                    "name": row_dict.pop("dataset_name"),
+                    "input_resolution": row_dict.pop("dataset_input_resolution"),
+                    "start_date": row_dict.pop("dataset_start_date"),
+                    "end_date": row_dict.pop("dataset_end_date"),
+                }
+            else:
+                row_dict.pop("dataset_uid", None)
+                row_dict.pop("dataset_name", None)
+                row_dict.pop("dataset_input_resolution", None)
+                row_dict.pop("dataset_start_date", None)
+                row_dict.pop("dataset_end_date", None)
+                row_dict["dataset"] = None
             projects.append(row_dict)
             
         return projects
@@ -272,7 +294,7 @@ class ProjectRepository:
         project_dict = {k: v for k, v in project_obj.__dict__.items() if k != "_sa_instance_state"}
         
         project_dict["resolution"] = project_obj.simulation_resolution
-        project_dict["methods"] = project_obj.method
+        project_dict["methods"] = project_obj.methods
         
         if row.parent_project_uid:
             project_dict["parent_project"] = {
@@ -342,7 +364,7 @@ class ProjectRepository:
             uid = project_uid,
             name = data.name,
             basin_uid = data.basin_id,
-            method = data.methods,
+            methods = data.methods,
             simulation_resolution = data.resolution,
             parent_project_uid = data.parent_project_id,
             status = data.status.value,

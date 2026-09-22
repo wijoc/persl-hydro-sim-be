@@ -31,13 +31,13 @@ class ProjectParameters(BaseModel):
         coerce_numbers_to_str = True
     )
 
-    infiltration_coefficient: Decimal
-    soil_moisture_capacity: Decimal
-    exposed_surface_factor: Decimal
-    runoff_coefficient: Decimal
-    baseflow_factor: Decimal
-    initial_soil_moisture: Decimal
-    initialGroundwaterStorage: Decimal
+    infiltration_coefficient: Decimal | None = None
+    soil_moisture_capacity: Decimal | None = None
+    exposed_surface_factor: Decimal | None = None
+    runoff_coefficient: Decimal | None = None
+    baseflow_factor: Decimal | None = None
+    initial_soil_moisture: Decimal | None = None
+    initialGroundwaterStorage: Decimal | None = None
 
 
 class ProjectDataset(BaseModel):
@@ -54,6 +54,7 @@ class ProjectDataset(BaseModel):
     start_date: FormattedDatetime
     end_date: FormattedDatetime
     
+
 class ProjectResponse(BaseModel): 
     model_config = ConfigDict(
         from_attributes = True, 
@@ -65,6 +66,7 @@ class ProjectResponse(BaseModel):
     uid: uuid.UUID
     name: str
     basin: BasinOptionResponse
+    dataset: ProjectDataset | None = None
     methods: list[str]
     resolution: str
     status: str
@@ -91,6 +93,7 @@ class ProjectListResponse(BaseModel):
     )
     data: list[ProjectResponse]
     metadata: PaginationResponse
+
 
 class ProjectDetailResponse(BaseModel): 
     model_config = ConfigDict(
@@ -133,7 +136,6 @@ class ProjectDetailStructuredResponse(BaseModel):
     date: str | None
     has_child: bool
     child: list[ProjectDetailStructuredResponse]
-
 
 
 class ProjectFilterResponse(BaseModel): 

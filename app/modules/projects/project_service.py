@@ -81,6 +81,7 @@ class ProjectService:
 
             projects_data = await self.repository.select_projects_option_by_filter(safe_filters)
             return [ProjectOptionResponse.model_validate(project) for project in projects_data], None
+
     
     async def show_project(self, uid: uuid.UUID) -> ProjectDetailResponse:
         project = await self.repository.get_by_uid(uid)
@@ -91,6 +92,7 @@ class ProjectService:
             )
         return ProjectDetailResponse.model_validate(project)
 
+
     async def create_project(self, data: ProjectCreateRequest) -> ProjectCreateResponse:
         # Sanitize free-text string fields (strip leading/trailing whitespace)
         data.name = data.name.strip()
@@ -100,6 +102,7 @@ class ProjectService:
 
         project = await self.repository.create_project(data)
         return ProjectCreateResponse.model_validate(project)
+
 
     async def update_project(self, uid: uuid.UUID, data: ProjectUpdateRequest) -> ProjectUpdateResponse:
         # Check if project exists
@@ -118,6 +121,7 @@ class ProjectService:
 
         project = await self.repository.update_project(uid, data)
         return ProjectUpdateResponse.model_validate(project)
+        
 
     async def show_structured_project(self, uid: uuid.UUID) -> ProjectDetailStructuredResponse:
         project = await self.repository.get_by_uid(uid)
