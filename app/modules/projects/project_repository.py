@@ -84,6 +84,10 @@ class ProjectRepository:
         status = filters.get("status")
         if status:
             stmt = stmt.where(Project.status.in_(status))
+
+        basin_uid = filters.get("basin_uid")
+        if basin_uid:
+            stmt = stmt.where(Project.basin_uid.in_(basin_uid))
         
         search = filters.get("search")
         if search:
@@ -152,6 +156,10 @@ class ProjectRepository:
         if status:
             stmt = stmt.where(Project.status.in_(status))
 
+        basin_uid = filters.get("basin_uid")
+        if basin_uid:
+            stmt = stmt.where(Project.basin_uid.in_(basin_uid))
+
         search = filters.get("search")
         if search:
             stmt = stmt.where(Project.name.ilike(f"%{search}%"))
@@ -178,6 +186,10 @@ class ProjectRepository:
         status = filters.get("status")
         if status:
             stmt = stmt.where(Project.status.in_(status))
+
+        basin_uid = filters.get("basin_uid")
+        if basin_uid:
+            stmt = stmt.where(Project.basin_uid.in_(basin_uid))
         
         search = filters.get("search")
         if search:

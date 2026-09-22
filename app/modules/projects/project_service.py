@@ -11,7 +11,9 @@ from app.modules.projects.schemas.project_requests import ProjectFilter
 from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectOptionResponse, ProjectDetailResponse, ProjectDetailStructuredResponse
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 from app.modules.projects.schemas.project_update import ProjectUpdateRequest, ProjectUpdateResponse
+from app.modules.projects.schemas.project_data import ProjectStatus
 from app.shared.schemas import PaginationResponse
+from app.shared.utils.string_util import StringUtil
 
 import logging
 import math
@@ -32,26 +34,21 @@ class ProjectService:
         order_by = query_params.order_by if query_params.order_by in allowed_order_by else "created_at"
         order = query_params.order if query_params.order.lower() in allowed_order else "desc"
 
-        # Sanitize 'status'
-        allowed_status = {"draft", "waiting_dataset", "ready", "running", "completed", "failed", "archived"}
-        status = None
-        if query_params.status:
-            raw_statuses = [s.strip() for s in query_params.status.split(",")]
-            status = [s for s in raw_statuses if s in allowed_status]
-            if not status:
-                status = None
-
-        # Sanitize 'search'
-        search = query_params.search.strip() if query_params.search else None
-
         safe_filters = {
             "limit": query_params.limit,
             "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
-            "status": status,
-            "search": search
+            "search": query_params.search.strip() if query_params.search else None
         }
+
+        # prepare status filter
+        if status_filters := StringUtil.get_valid_enum_values(query_params.status, ProjectStatus):
+            safe_filters["status"] = status_filters
+
+        # prepare basin filter
+        if query_params.basin:
+            safe_filters["basin_uid"] = [b.strip() for b in query_params.basin.split(",") if b.strip()]
 
         # Sanitize filter view
         allowed_view = {'overview', 'option'}
