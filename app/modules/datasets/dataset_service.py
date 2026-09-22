@@ -82,7 +82,7 @@ class DatasetService:
             "order_by": order_by,
             "search": query_params.search.strip() if query_params.search else None
         }
-        logger.debug("safe_filters => %s", safe_filters)
+        # logger.debug("safe_filters => %s", safe_filters)
 
         # prepare status filter
         if status_filters := StringUtil.get_valid_enum_values(query_params.status, DatasetStatus):

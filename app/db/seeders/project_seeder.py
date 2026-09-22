@@ -12,6 +12,7 @@ from app.models.project_method_parameter import ProjectMethodParameter
 from app.models.basin_parameter import BasinParameters
 from app.models.dataset import Dataset
 from app.models.dataset_project_relation import DatasetProjectRelation
+from app.modules.projects.schemas.project_data import ProjectStatus, OutputResolution
 
 
 async def seed_projects() -> None:
@@ -41,10 +42,10 @@ async def seed_projects() -> None:
                     basin_uid = basins[0].uid,
                     name = "DAS Plumbon Flood Mitigation Study",
                     description = "A comprehensive simulation to study flood mitigation strategies in the DAS Plumbon Basin.",
-                    simulation_resolution = "biweekly",
+                    simulation_resolution = OutputResolution.BIWEEKLY.value,
                     methods = ["fj-mock", "nreca"],
                     is_scenario = False,
-                    status = "active",
+                    status = ProjectStatus.READY.value,
                     created_by = user_uid
                 ),
                 Project(
@@ -52,10 +53,10 @@ async def seed_projects() -> None:
                     basin_uid = basins[1 % len(basins)].uid,
                     name = "DAS Bringin Highland Water Quality",
                     description = "Scenario analysis for water quality improvement in agricultural areas within the DAS Bringin Basin.",
-                    simulation_resolution = "monthly",
+                    simulation_resolution = OutputResolution.MONTHLY.value,
                     methods = ["nreca"],
                     is_scenario = True,
-                    status = "draft",
+                    status = ProjectStatus.DRAFT.value,
                     created_by = user_uid
                 )
             ]
