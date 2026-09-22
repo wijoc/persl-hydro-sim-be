@@ -198,10 +198,6 @@ class DatasetService:
                     "rainy_days": record.rainy_days,
                     "rainfall_in_mm": record.rainfall_in_mm,
                     "evapotranspiration_in_mm": record.evapotranspiration_in_mm,
-                    "temperature": getattr(record, "temperature", getattr(record, "temperature_avg", None)),
-                    "humidity": getattr(record, "humidity", getattr(record, "humidity_percentage_avg", None)),
-                    "wind_speed": getattr(record, "wind_speed", getattr(record, "wind_speed_avg", None)),
-                    "pressure": getattr(record, "pressure", getattr(record, "pressure_avg", None)),
                     "solar_radiation": record.solar_radiation,
                     "sunlight_fraction": record.sunlight_fraction,
                     "sun_shine_hours": record.sun_shine_hours,
@@ -216,8 +212,10 @@ class DatasetService:
             normalized_data = {
                 "monthly": monthly_data
             }
+            
             if biweekly_data or str(dataset.input_resolution).lower() in [InputResolution.DAILY.value, InputResolution.BIWEEKLY.value]:
                 normalized_data["biweekly"] = biweekly_data
+                
         elif str(dataset.status).lower() == DatasetStatus.NORMALIZED.value:
             normalized_data = {
                 "monthly": [],

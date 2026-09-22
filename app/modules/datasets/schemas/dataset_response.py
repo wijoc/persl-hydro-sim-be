@@ -81,10 +81,6 @@ class NormalizedDataRecordResponse(BaseModel):
     rainy_days: int
     rainfall_in_mm: Decimal | None = None
     evapotranspiration_in_mm: Decimal | None = None
-    temperature: Decimal | None = None
-    humidity: Decimal | None = None
-    wind_speed: Decimal | None = None
-    pressure: Decimal | None = None
     solar_radiation: Decimal | None = None
     sunlight_fraction: Decimal | None = None
     sun_shine_hours: Decimal | None = None
