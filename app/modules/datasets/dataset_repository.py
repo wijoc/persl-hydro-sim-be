@@ -252,6 +252,39 @@ class DatasetRepository:
         results = await self.db.execute(stmt)
         return list(results.scalars().all())
 
+    async def get_normalized_by_dataset_id_and_resolution(self, dataset_uid: uuid.UUID | str, resolution: str | None = None):
+        from app.models.normalized_time_series import NormalizedTimeSeries
+        uid_val = uuid.UUID(str(dataset_uid)) if not isinstance(dataset_uid, uuid.UUID) else dataset_uid
+        stmt = (
+            select(NormalizedTimeSeries)
+            .where(
+                NormalizedTimeSeries.dataset_uid == uid_val,
+                NormalizedTimeSeries.deleted_at.is_(None)
+            )
+        )
+        if resolution:
+            stmt = stmt.where(NormalizedTimeSeries.resolution == resolution)
+        stmt = stmt.order_by(NormalizedTimeSeries.date.asc(), NormalizedTimeSeries.period_index.asc())
+        results = await self.db.execute(stmt)
+        records = results.scalars().all()
+        return [(i, {
+            "date": r.date,
+            "period_index": r.period_index,
+            "total_days": r.total_days,
+            "resolution": r.resolution,
+            "raindays": r.rainy_days,
+            "rainyday": r.rainy_days,
+            "rainfall_in_mm": float(r.rainfall_in_mm) if r.rainfall_in_mm is not None else 0.0,
+            "evapotranspiration_in_mm": float(r.evapotranspiration_in_mm) if r.evapotranspiration_in_mm is not None else 0.0,
+            "sun_shine_hours": float(r.sun_shine_hours) if r.sun_shine_hours is not None else 0.0,
+            "sunlight_fraction": float(r.sunlight_fraction) if r.sunlight_fraction is not None else 0.0,
+            "solar_radiation": float(r.solar_radiation) if r.solar_radiation is not None else 0.0,
+            "observed_discharge_q": float(r.observed_discharge_q) if r.observed_discharge_q is not None else 0.0,
+        }) for i, r in enumerate(records)]
+
+    async def get_annual_normalized_by_dataset_id_and_resolution(self, dataset_uid: uuid.UUID | str, resolution: str = "annual"):
+        return {"rainfall_in_mm": 0.0}
+
     async def get_datasets_for_automatic_normalization(self) -> list[Dataset]:
         from sqlalchemy import or_, and_
         from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode

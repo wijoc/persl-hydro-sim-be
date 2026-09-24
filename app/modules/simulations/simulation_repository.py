@@ -23,6 +23,15 @@ class SimulationRepository:
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
+    async def select_simulations_by_project_uid(self, project_uid: uuid.UUID) -> list[Simulation]:
+        stmt = (
+            select(Simulation)
+            .where(Simulation.project_uid == project_uid, Simulation.deleted_at.is_(None))
+            .order_by(Simulation.created_at.desc())
+        )
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
     async def get_simulation_by_project_and_dataset_uid(self, project_uid: uuid.UUID, dataset_uid: uuid.UUID) -> Simulation | None:
         stmt = (
             select(Simulation)

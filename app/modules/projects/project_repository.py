@@ -38,6 +38,15 @@ class ProjectRepository:
         results = await self.db.executed(select(Project).where(Project.deleted_at.is_(None)).order_by(Project.created_at.desc()))
         return results.scalars().all()
 
+    async def select_projects_by_status(self, status: str) -> list[Project]:
+        stmt = (
+            select(Project)
+            .where(Project.status == status, Project.deleted_at.is_(None))
+            .order_by(Project.created_at.asc())
+        )
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
     async def select_projects_with_last_run_by_filter(self, filters: dict) -> list[dict]:
         last_simulation_subq = (
             select(Simulation.started_at)

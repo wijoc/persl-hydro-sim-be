@@ -1,7 +1,7 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, status, Request
+from fastapi import APIRouter, Depends, status, Request, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -32,6 +32,25 @@ def _get_calibration_service(db: Annotated[AsyncSession, Depends(get_db)]) -> Ca
     return CalibrationService(
         repository=CalibrationRepository(db),
         project_repository=ProjectRepository(db)
+    )
+
+def _get_simulation_service(db: Annotated[AsyncSession, Depends(get_db)]):
+    from app.modules.datasets.dataset_repository import DatasetRepository
+    from app.modules.simulations.simulation_repository import SimulationRepository
+    from app.modules.basins.basin_repository import BasinRepository
+    from app.modules.datasets.hydrology_service import HydrologyService
+    from app.modules.simulations.simulation_service import SimulationService
+
+    project_repo = ProjectRepository(db)
+    dataset_repo = DatasetRepository(db)
+    sim_repo = SimulationRepository(db)
+    basin_repo = BasinRepository(db)
+    hydro_service = HydrologyService(project_repo, dataset_repo, basin_repo)
+    return SimulationService(
+        project_repository = project_repo,
+        dataset_repository = dataset_repo,
+        simulation_repository = sim_repo,
+        hydrology_service = hydro_service
     )
 
 
@@ -259,4 +278,33 @@ async def list_calibration(
         message = message("projects.calibration_listed"),
         data = calibrations,
         meta = meta
+    )
+
+
+@router.post(
+    "/{uid}/simulate",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ApiError,
+            "description": "Project is not in a ready state or simulation is already running",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found",
+        },
+    },
+)
+async def simulate_project(
+    service: Annotated[Any, Depends(_get_simulation_service)],
+    uid: uuid.UUID,
+    background_tasks: BackgroundTasks
+) -> ApiResponse[None]:
+    await service.trigger_simulation_on_demand(uid, background_tasks)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("simulations.enqueued", default = "Simulation process enqueued successfully"),
+        data = None
     )

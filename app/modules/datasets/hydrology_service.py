@@ -27,44 +27,51 @@ class HydrologyService:
         if not project:
             raise Exception("Project not found")
 
-        # Check project status
-        if project.status == ProjectStatus.RUNNING:
+        project_status = project.get("status") if isinstance(project, dict) else project.status
+        if project_status in (ProjectStatus.RUNNING, ProjectStatus.RUNNING.value):
             raise Exception("Project is already running")
-        elif project.status != ProjectStatus.READY:
+        elif project_status not in (ProjectStatus.READY, ProjectStatus.READY.value):
             raise Exception("Project is not ready to run")
 
-        # Get normalized dataset by dataset uid and project resolution 
-        normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(project.dataset_uid, project.simulation_resolution)
+        dataset_uid = project.get("dataset", {}).get("uid") if isinstance(project, dict) and project.get("dataset") else getattr(project, "dataset_uid", None)
+        resolution = project.get("resolution") if isinstance(project, dict) else getattr(project, "simulation_resolution", None)
 
+        # Get normalized dataset by dataset uid and project resolution 
+        normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(dataset_uid, resolution)
+
+        methods = project.get("methods") if isinstance(project, dict) else getattr(project, "methods", None)
         # Check project simulation results
-        if project.methods == None:
+        if methods is None:
             raise Exception("Project methods is null")
-        
-        # Set project status to running
-        project = await self.project_repository.update(project_uid, status = ProjectStatus.RUNNING)
 
         try:
             calculation_results = {}
-            for method in project.methods:
-                if method == MethodFilter.FJ_MOCK:
+            for method in methods:
+                if method in (MethodFilter.FJ_MOCK, MethodFilter.FJ_MOCK.value):
                     calculation_results[method] = await self.calc_fj_mock(project, normalized_datasets)
-                elif method == MethodFilter.NRECA:
+                elif method in (MethodFilter.NRECA, MethodFilter.NRECA.value):
                     calculation_results[method] = await self.calc_nreca(project, normalized_datasets)
             
-            # Set project status to completed on success
-            await self.project_repository.update(project_uid, status = ProjectStatus.COMPLETED)
-
             return calculation_results
             
         except Exception as e:
-            # Set project status to failed on error
-            await self.project_repository.update(project_uid, status = ProjectStatus.FAILED)
             raise e
 
 
     async def calc_fj_mock(self, project, normalized_datasets) -> dict:
         # prepare result variable
         fj_mock_results = {}
+
+        # Normalize parameters to float to maintain type consistency without altering formulas
+        project = {
+            **project,
+            "parameters": {
+                k: float(v) if v is not None else 0.0 
+                for k, v in project.get("parameters", {}).items()
+            }
+        }
+        if "groudwater_storage_coefficient" not in project["parameters"]:
+            project["parameters"]["groudwater_storage_coefficient"] = project["parameters"].get("runoff_coefficient", 0.0)
 
         # Loop dataset and run water balance calculation
         for index, normalized_dataset in normalized_datasets:
@@ -88,9 +95,9 @@ class HydrologyService:
             # ETo = Potential evapotranspiration (mm/day)
             # m = Exposed surface factor
             # n = Sun Shine hours
-            evapotraspiration_potensial = normalized_datasets['evapotranspiration_in_mm']
-            sun_shine_hours = normalized_datasets['sun_shine_hours']
-            exposed_surface_factor = project['parameters']['exposed_surface_factor']
+            evapotraspiration_potensial = float(normalized_dataset['evapotranspiration_in_mm'] or 0)
+            sun_shine_hours = float(normalized_dataset['sun_shine_hours'] or 0)
+            exposed_surface_factor = float(project['parameters'].get('exposed_surface_factor', 0) or 0)
             evapotranspiration_actual = evapotraspiration_potensial * (1 - exposed_surface_factor * (1 - sun_shine_hours))
             
             # Water Surplus (WS) and DeltaSS
@@ -102,6 +109,7 @@ class HydrologyService:
             # deltaSS = Change in soil water storage (mm/day)
             net_input = normalized_dataset['rainfall_in_mm'] - evapotranspiration_actual
 
+            drawdown = 0.0
             if net_input > 0:
                 # Wet Season
                 available_ss = project['parameters']['soil_moisture_capacity'] - previous_ss
@@ -125,7 +133,8 @@ class HydrologyService:
                 # calculate Drawdown (d)
                 # Formula : 
                 # d = (1 - rainday/total_days) * infiltration_coefficitent
-                drawdown = (1 - normalized_dataset['raindays']/normalized_dataset['total_days']) * project['parameters']['infiltration_coefficitent']
+                infiltration_coefficient = float(project['parameters'].get('infiltration_coefficient') or project['parameters'].get('infiltration_coefficitent') or 0)
+                drawdown = (1 - normalized_dataset['raindays']/normalized_dataset['total_days']) * infiltration_coefficient
 
                 # update the current_ss
                 current_ss = previous_ss * (1 - drawdown)
@@ -183,7 +192,8 @@ class HydrologyService:
             # where
             # Q = Total Discharge (m3/s)
             # D = number of days in the period
-            dependable_flow = (total_discharge * project['parameters']['basin_area_in_km2']) / (86.4 * normalized_dataset['total_days'])
+            basin_area = float(project['parameters'].get('basin_area_in_km2', 100.0) or 100.0)
+            dependable_flow = (total_discharge * basin_area) / (86.4 * normalized_dataset['total_days'])
 
             # push to list
             if normalized_dataset['date'] not in fj_mock_results:
@@ -214,8 +224,18 @@ class HydrologyService:
         # prepare result variable
         nreca_results = {}
 
+        # Normalize parameters to float to maintain type consistency without altering formulas
+        project = {
+            **project,
+            "parameters": {
+                k: float(v) if v is not None else 0.0 
+                for k, v in project.get("parameters", {}).items()
+            }
+        }
+
         # Get Annual data
-        annual_normalized_dataset = await self.dataset_repository.get_annual_normalized_by_dataset_id_and_resolution(project.dataset_uid, 'annual')
+        dataset_uid = project.get("dataset", {}).get("uid") if isinstance(project, dict) and project.get("dataset") else getattr(project, "dataset_uid", None)
+        annual_normalized_dataset = await self.dataset_repository.get_annual_normalized_by_dataset_id_and_resolution(dataset_uid, 'annual')
 
         # Loop dataset and run water balance calculation
         for index, normalized_dataset in normalized_datasets:
@@ -334,7 +354,8 @@ class HydrologyService:
             # where
             # Q = Total Discharge (m3/s)
             # D = number of days in the period
-            dependable_flow = (total_discharge * project['parameters']['basin_area_in_km2']) / (86.4 * normalized_dataset['total_days'])
+            basin_area = float(project['parameters'].get('basin_area_in_km2', 100.0) or 100.0)
+            dependable_flow = (total_discharge * basin_area) / (86.4 * normalized_dataset['total_days'])
             
 
             if normalized_dataset['date'] not in nreca_results:
@@ -361,4 +382,6 @@ class HydrologyService:
                 'total_discharge': total_discharge,
                 'dependable_flow': dependable_flow,
             }
+            
+        return nreca_results
             

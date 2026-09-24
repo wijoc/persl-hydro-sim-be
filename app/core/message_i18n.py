@@ -36,6 +36,9 @@ _messages: dict[str, dict[str, str]] = {
         "projects.calibration.created": "Calibration created successfully.",
         "projects.calibration.list":    "Calibrations retrieved successfully.",
 
+        # Simulations
+        "simulations.enqueued":    "Simulation process enqueued successfully.",
+
         # Datasets
         "datasets.list_success":   "Datasets retrieved successfully.",
         "datasets.detail_success": "Dataset details retrieved successfully.",
@@ -89,6 +92,9 @@ _messages: dict[str, dict[str, str]] = {
         # Calibration
         "projects.calibration.created": "Kalibrasi berhasil dibuat.",
         "projects.calibration.list":    "Kalibrasi berhasil diambil.",
+
+        # Simulations
+        "simulations.enqueued":    "Proses simulasi berhasil dimasukkan ke antrean.",
 
         # Datasets
         "datasets.list_success":   "Dataset berhasil diambil.",
@@ -144,16 +150,17 @@ def _resolve_locale() -> str:
 # Public API
 # ---------------------------------------------------------------------------
 
-def message(key: str) -> str:
+def message(key: str, default: str | None = None) -> str:
     """
     Translate a message key into the configured locale.
 
     Args:
         key: A dot-separated message key, e.g. "basins.list_success".
+        default: Fallback string if key is not found in messages.
 
     Returns:
         The translated string. Falls back to the English value if the key is
-        missing in the current locale, then to the key itself as a last resort.
+        missing in the current locale, then to the default or key itself as a last resort.
     """
     locale = _resolve_locale()
     locale_messages = _messages.get(locale, {})
@@ -166,5 +173,5 @@ def message(key: str) -> str:
     if locale != _DEFAULT_LOCALE and key in _messages[_DEFAULT_LOCALE]:
         return _messages[_DEFAULT_LOCALE][key]
 
-    # Last resort: return the raw key so missing translations are obvious
-    return key
+    # Last resort: return default if given, or the raw key
+    return default if default is not None else key
