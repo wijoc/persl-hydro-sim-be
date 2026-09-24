@@ -124,52 +124,111 @@ class ProjectService:
         
 
     async def show_structured_project(self, uid: uuid.UUID) -> ProjectDetailStructuredResponse:
-        project = await self.repository.get_by_uid(uid)
-        if not project:
+        data = await self.repository.get_project_structure_components(uid)
+        if not data or not data["root_project"]:
             raise HTTPException(
                 status_code = status.HTTP_404_NOT_FOUND,
                 detail = message("projects.not_found")
             )
-            
-        child_records = await self.repository.get_child_projects(uid)
 
-        nodes_by_uid = {}
-        for row in child_records:
-            source_uid = row["source_uid"]
-            if source_uid not in nodes_by_uid:
-                nodes_by_uid[source_uid] = {
-                    "uid": source_uid,
-                    "name": row["source_name"],
-                    "type": row["source_type"],
-                    "status": row["simulation_status"] if row["simulation_uid"] else "unknown",
-                    "methods": row["simulation_method"] if row["simulation_method"] else [],
-                    "nse": row["metric_nse"],
-                    "rmse": row["metric_rmse"],
-                    "date": row["simulation_created_at"].isoformat() if row["simulation_created_at"] else None,
-                    "has_child": False,
-                    "child": []
-                }
-        
-        if uid in nodes_by_uid:
-            root_node = nodes_by_uid[uid]
-        else:
-            root_node = {
-                "uid": project["uid"],
-                "name": project["name"],
-                "type": "project",
-                "status": project["status"],
-                "methods": project.get("methods", []),
-                "nse": None,
-                "rmse": None,
-                "date": None,
+        root_project = data["root_project"]
+        child_projects = data["child_projects"]
+        calibrations = data["calibrations"]
+        simulations = data["simulations"]
+
+        calibrations_map = {cal.uid: cal for cal in calibrations}
+        child_projects_map = {cp.uid: cp for cp in child_projects}
+
+        # Group simulations under calibrations or direct projects
+        calibration_simulations: dict[uuid.UUID, list[dict]] = {}
+        project_direct_simulations: dict[uuid.UUID, list[dict]] = {}
+
+        for sim, metric in simulations:
+            # Map simulation name
+            if metric and metric.name:
+                sim_name = metric.name
+            elif sim.calibration_uid and sim.calibration_uid in calibrations_map:
+                sim_name = f"{calibrations_map[sim.calibration_uid].name} Simulation"
+            elif sim.project_uid != uid and sim.project_uid in child_projects_map:
+                sim_name = f"{child_projects_map[sim.project_uid].name} Simulation"
+            elif sim.project_uid == uid:
+                sim_name = "Baseline Simulation"
+            else:
+                sim_name = "Simulation"
+
+            sim_node = {
+                "uid": sim.uid,
+                "name": sim_name,
+                "type": "simulation",
+                "status": sim.status,
+                "methods": sim.method if sim.method else [],
+                "nse": metric.nse if metric else None,
+                "rmse": metric.rmse if metric else None,
+                "date": sim.created_at.strftime("%d %b %Y") if sim.created_at else None,
                 "has_child": False,
                 "child": []
             }
 
-        for source_uid, node in nodes_by_uid.items():
-            if source_uid != uid:
-                root_node["child"].append(node)
-        
-        root_node["has_child"] = len(root_node["child"]) > 0
+            if sim.calibration_uid:
+                calibration_simulations.setdefault(sim.calibration_uid, []).append(sim_node)
+            else:
+                project_direct_simulations.setdefault(sim.project_uid, []).append(sim_node)
+
+        # Group calibrations by project_uid
+        project_calibrations: dict[uuid.UUID, list[dict]] = {}
+        for calibration in calibrations:
+            child_sims = calibration_simulations.get(calibration.uid, [])
+            cal_node = {
+                "uid": calibration.uid,
+                "name": calibration.name,
+                "type": "calibration",
+                "status": None,
+                "methods": [],
+                "nse": None,
+                "rmse": None,
+                "date": None,
+                "has_child": len(child_sims) > 0,
+                "child": child_sims
+            }
+            project_calibrations.setdefault(calibration.project_uid, []).append(cal_node)
+
+        # Build scenario nodes (child projects)
+        scenario_nodes = []
+        for cp in child_projects:
+            direct_sims = project_direct_simulations.get(cp.uid, [])
+            calibration_nodes = project_calibrations.get(cp.uid, [])
+            cp_children = direct_sims + calibration_nodes
+
+            scenario_node = {
+                "uid": cp.uid,
+                "name": cp.name,
+                "type": "scenario" if cp.is_scenario else "project",
+                "status": cp.status,
+                "methods": cp.methods if cp.methods else [],
+                "nse": None,
+                "rmse": None,
+                "date": None,
+                "has_child": len(cp_children) > 0,
+                "child": cp_children
+            }
+            scenario_nodes.append(scenario_node)
+
+        # Build root project node
+        root_direct_simulations = project_direct_simulations.get(root_project.uid, [])
+        root_calibration_nodes = project_calibrations.get(root_project.uid, [])
+        root_children = root_direct_simulations + root_calibration_nodes + scenario_nodes
+
+        root_node = {
+            "uid": root_project.uid,
+            "name": root_project.name,
+            "type": "project",
+            "status": root_project.status,
+            "methods": root_project.methods if root_project.methods else [],
+            "nse": None,
+            "rmse": None,
+            "date": None,
+            "has_child": len(root_children) > 0,
+            "child": root_children
+        }
 
         return ProjectDetailStructuredResponse.model_validate(root_node)

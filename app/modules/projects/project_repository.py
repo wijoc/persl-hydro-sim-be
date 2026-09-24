@@ -479,6 +479,7 @@ class ProjectRepository:
         await self.db.refresh(project)
         return project
 
+
     async def update(self, uid: uuid.UUID, **kwargs) -> Project | None:
         result = await self.db.execute(select(Project).where(Project.uid == uid))
         project = result.scalars().first()
@@ -496,59 +497,48 @@ class ProjectRepository:
         await self.db.refresh(project)
         return project
 
-    async def get_child_projects(self, uid: uuid.UUID):
-        query_1 = (
-            select(
-                literal("project").label("source_type"),
-                Project.uid.label("source_uid"),
-                Project.name.label("source_name"),
-                Project.parent_project_uid.label("parent_project_uid"),
-                Simulation.uid.label("simulation_uid"),
-                Simulation.dataset_uid.label("sim_dataset_uid"),
-                Simulation.method.label("simulation_method"),
-                Simulation.status.label("simulation_status"),
-                Simulation.created_at.label("simulation_created_at"),
-                SimulationMetric.nse.label("metric_nse"),
-                SimulationMetric.rmse.label("metric_rmse"),
-                SimulationMetric.mae.label("metric_mae"),
-                Dataset.uid.label("dataset_uid"),
-                Dataset.name.label("dataset_name"),
-            )
-            .select_from(Project)
-            .outerjoin(Simulation, Project.uid == Simulation.project_uid)
-            .outerjoin(SimulationMetric, Simulation.uid == SimulationMetric.simulation_uid)
-            .outerjoin(Dataset, Simulation.dataset_uid == Dataset.uid)
-            .where(
-                (Simulation.project_uid == uid) | (Project.parent_project_uid == uid)
-            )
+
+    # Moving from previously implemented UNION/JOIN query with multiple targeted queries to prevent "Cartesian Explosion".
+    # Massive JOINs duplicate parent data for every child row returned over the network (an m*n multiplier effect).
+    # For example: 1 project with 50 scenarios (m=50), each having 50 simulations (n=50), 
+    # would force the database to return 2,500 rows (m * n = 2500) of highly duplicated data.
+    # Fetching components individually via IN clauses is significantly faster and more network-efficient.
+    async def get_project_structure_components(self, uid: uuid.UUID) -> dict | None:
+        root_project = await self.db.scalar(
+            select(Project).where(Project.uid == uid, Project.deleted_at.is_(None))
         )
-        query_2 = (
-            select(
-                literal("calibration").label("source_type"),
-                Calibration.uid.label("source_uid"),
-                Calibration.name.label("source_name"),
-                Calibration.project_uid.label("parent_project_uid"),
-                Simulation.uid.label("simulation_uid"),
-                Simulation.dataset_uid.label("sim_dataset_uid"),
-                Simulation.method.label("simulation_method"),
-                Simulation.status.label("simulation_status"),
-                Simulation.created_at.label("simulation_created_at"),
-                SimulationMetric.nse.label("metric_nse"),
-                SimulationMetric.rmse.label("metric_rmse"),
-                SimulationMetric.mae.label("metric_mae"),
-                Dataset.uid.label("dataset_uid"),
-                Dataset.name.label("dataset_name"),
+        if not root_project:
+            return None
+
+        child_projects = (
+            await self.db.scalars(
+                select(Project)
+                .where(Project.parent_project_uid == uid, Project.deleted_at.is_(None))
+                .order_by(Project.created_at.asc())
             )
-            .select_from(Calibration)
-            .outerjoin(Simulation, Calibration.uid == Simulation.calibration_uid)
-            .outerjoin(SimulationMetric, Simulation.uid == SimulationMetric.simulation_uid)
-            .outerjoin(Dataset, Simulation.dataset_uid == Dataset.uid)
-            .where(Calibration.project_uid == uid)
-        )
-        unified_data = union_all(query_1, query_2).subquery("unified_data")
+        ).all()
+
+        project_uids = [root_project.uid] + [cp.uid for cp in child_projects]
+
+        calibrations = (
+            await self.db.scalars(
+                select(Calibration)
+                .where(Calibration.project_uid.in_(project_uids), Calibration.deleted_at.is_(None))
+                .order_by(Calibration.created_at.asc())
+            )
+        ).all()
+
         stmt = (
-            select(unified_data)
-            .order_by(unified_data.c.simulation_created_at.desc())
+            select(Simulation, SimulationMetric)
+            .outerjoin(SimulationMetric, Simulation.uid == SimulationMetric.simulation_uid)
+            .where(Simulation.project_uid.in_(project_uids), Simulation.deleted_at.is_(None))
+            .order_by(Simulation.created_at.asc())
         )
-        result = await self.db.execute(stmt)
-        return result.mappings().all()
+        simulations_with_metrics = (await self.db.execute(stmt)).all()
+
+        return {
+            "root_project": root_project,
+            "child_projects": child_projects,
+            "calibrations": calibrations,
+            "simulations": simulations_with_metrics,
+        }

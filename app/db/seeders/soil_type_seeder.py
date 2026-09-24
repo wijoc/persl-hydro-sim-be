@@ -54,7 +54,7 @@ async def seed_soil_types() -> None:
             await session.commit()
             print("Soil types and related tables seeded successfully.")
         else:
-            print("Basins already exist. Skipping seeding.")
+            print("Soil types already exist. Skipping seeding.")
 
 if __name__ == "__main__":
     asyncio.run(seed_soil_types())

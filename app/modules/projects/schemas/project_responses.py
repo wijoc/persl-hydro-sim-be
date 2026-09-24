@@ -129,13 +129,13 @@ class ProjectDetailStructuredResponse(BaseModel):
     uid: uuid.UUID
     name: str
     type: str
-    status: str
-    methods: list[str]
-    nse: Decimal | None
-    rmse: Decimal | None
-    date: str | None
-    has_child: bool
-    child: list[ProjectDetailStructuredResponse]
+    status: str | None = None
+    methods: list[str] = []
+    nse: Decimal | None = None
+    rmse: Decimal | None = None
+    date: str | None = None
+    has_child: bool = False
+    child: list[ProjectDetailStructuredResponse] = []
 
 
 class ProjectFilterResponse(BaseModel): 
