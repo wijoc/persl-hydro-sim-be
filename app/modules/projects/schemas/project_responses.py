@@ -139,6 +139,31 @@ class ProjectDetailStructuredResponse(BaseModel):
     child: list[ProjectDetailStructuredResponse] = []
 
 
+class MetricResponse(BaseModel): 
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True, 
+    )
+
+    simulation_uid: uuid.UUID | None = None
+    value: Decimal | None = None
+    date: str | None = None
+
+
+class ProjectDetailMetricResponse(BaseModel): 
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name=True, 
+    )
+
+    nse: list[MetricResponse] | None = None
+    rmse: list[MetricResponse] | None = None
+    mae: list[MetricResponse] | None = None
+    coefficient_of_determination: list[MetricResponse] | None = None
+
+
 class ProjectFilterResponse(BaseModel): 
     model_config = ConfigDict(
         from_attributes = True,

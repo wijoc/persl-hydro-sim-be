@@ -11,7 +11,7 @@ from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 
 from app.modules.projects.schemas import *
 from app.modules.projects.schemas.project_requests import ProjectFilter, ProjectFilterOptionsRequest
-from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectFilterResponse
+from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectFilterResponse, ProjectDetailMetricResponse
 from app.modules.projects.schemas.project_data import MethodFilter, OutputResolution
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 
@@ -189,7 +189,28 @@ async def get_project_detail_structured(
 ):
     project = await service.show_structured_project(uid)
     return ApiResponse(
-        status = 200,
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("projects.detail_success"),
+        data = project
+    )
+
+
+@router.get(
+    "/{uid}/metrics",
+    response_model = ApiResponse[ProjectDetailMetricResponse],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found",
+        }
+    } 
+)
+async def get_project_detail_metrics(service: Annotated[ProjectService, Depends(_get_service)], uid: uuid.UUID):
+    project = await service.show_metric_project(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
         success = True,
         message = message("projects.detail_success"),
         data = project

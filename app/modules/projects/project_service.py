@@ -8,7 +8,14 @@ from app.core.message_i18n import message
 
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.projects.schemas.project_requests import ProjectFilter
-from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectOptionResponse, ProjectDetailResponse, ProjectDetailStructuredResponse
+from app.modules.projects.schemas.project_responses import (
+    ProjectResponse,
+    ProjectListResponse,
+    ProjectOptionResponse,
+    ProjectDetailResponse,
+    ProjectDetailStructuredResponse,
+    ProjectDetailMetricResponse,
+)
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 from app.modules.projects.schemas.project_update import ProjectUpdateRequest, ProjectUpdateResponse
 from app.modules.projects.schemas.project_data import ProjectStatus
@@ -232,3 +239,15 @@ class ProjectService:
         }
 
         return ProjectDetailStructuredResponse.model_validate(root_node)
+
+
+    async def show_metric_project(self, uid: uuid.UUID) -> ProjectDetailMetricResponse:
+        data = await self.repository.get_project_metrics(uid)
+        if data is None:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("projects.not_found")
+            )
+
+        return ProjectDetailMetricResponse.model_validate(data)
+            

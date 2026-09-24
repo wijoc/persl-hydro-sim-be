@@ -557,3 +557,65 @@ class ProjectRepository:
             "calibrations": calibrations,
             "simulations": simulations_with_metrics,
         }
+
+
+    async def get_project_metrics(self, uid: uuid.UUID) -> dict | None:
+        project_exists = await self.db.scalar(
+            select(Project.uid).where(Project.uid == uid, Project.deleted_at.is_(None))
+        )
+        if not project_exists:
+            return None
+
+        stmt = (
+            select(
+                Simulation.uid.label("simulation_uid"),
+                SimulationMetric.nse,
+                SimulationMetric.rmse,
+                SimulationMetric.mae,
+                SimulationMetric.coefficient_of_determination,
+                Simulation.created_at,
+            )
+            .join(SimulationMetric, SimulationMetric.simulation_uid == Simulation.uid)
+            .where(
+                Simulation.project_uid == uid,
+                Simulation.deleted_at.is_(None),
+            )
+            .order_by(Simulation.created_at.asc(), Simulation.uid.asc())
+        )
+
+        metrics = (await self.db.execute(stmt)).all()
+
+        nse = []
+        rmse = []
+        mae = []
+        coefficient_of_determination = []
+
+        for row in metrics:
+            date_str = row.created_at.strftime("%Y-%m-%d") if row.created_at else None
+            nse.append({
+                "simulation_uid": row.simulation_uid,
+                "value": row.nse,
+                "date": date_str,
+            })
+            rmse.append({
+                "simulation_uid": row.simulation_uid,
+                "value": row.rmse,
+                "date": date_str,
+            })
+            mae.append({
+                "simulation_uid": row.simulation_uid,
+                "value": row.mae,
+                "date": date_str,
+            })
+            coefficient_of_determination.append({
+                "simulation_uid": row.simulation_uid,
+                "value": row.coefficient_of_determination,
+                "date": date_str,
+            })
+
+        return {
+            "nse": nse,
+            "rmse": rmse,
+            "mae": mae,
+            "coefficient_of_determination": coefficient_of_determination,
+        }
