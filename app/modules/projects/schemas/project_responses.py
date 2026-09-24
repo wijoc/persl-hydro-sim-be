@@ -55,6 +55,17 @@ class ProjectDataset(BaseModel):
     end_date: FormattedDatetime
     
 
+class ProjectOptionResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes=True,
+        alias_generator = to_camel,
+        populate_by_name=True,
+    )
+
+    uid: uuid.UUID
+    name: str
+
+
 class ProjectResponse(BaseModel): 
     model_config = ConfigDict(
         from_attributes = True, 
@@ -67,22 +78,12 @@ class ProjectResponse(BaseModel):
     name: str
     basin: BasinOptionResponse
     dataset: ProjectDataset | None = None
+    parent: ProjectOptionResponse | None = None
     methods: list[str]
     resolution: str
     status: str
     last_simulation_run: FormattedDatetime | None = None
     next_simulation_schedule: FormattedDatetime | None = None
-
-
-class ProjectOptionResponse(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True,
-        alias_generator = to_camel,
-        populate_by_name=True,
-    )
-
-    uid: uuid.UUID
-    name: str
 
 
 class ProjectListResponse(BaseModel):

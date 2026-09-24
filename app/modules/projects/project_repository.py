@@ -59,6 +59,8 @@ class ProjectRepository:
         )
 
         # Main query and append 2 sub-queries
+        ParentProject = aliased(Project)
+
         stmt = (
             select(
                 Project.id,
@@ -71,6 +73,8 @@ class ProjectRepository:
                 Project.created_at,
                 Basin.uid.label("basin_uid"),
                 Basin.name.label("basin_name"),
+                ParentProject.uid.label("parent_uid"),
+                ParentProject.name.label("parent_name"),
                 Dataset.uid.label("dataset_uid"),
                 Dataset.name.label("dataset_name"),
                 Dataset.input_resolution.label("dataset_input_resolution"),
@@ -79,6 +83,7 @@ class ProjectRepository:
                 last_simulation_subq.c.started_at.label("last_simulation_run"),
                 next_simulation_subq.c.scheduled_at.label("next_simulation_schedule"),
             )
+            .outerjoin(ParentProject, ParentProject.uid == Project.parent_project_uid)
             .outerjoin(Basin, Basin.uid == Project.basin_uid)
             .outerjoin(DatasetProjectRelation, (DatasetProjectRelation.project_uid == Project.uid) & (DatasetProjectRelation.deleted_at.is_(None)))
             .outerjoin(Dataset, (Dataset.uid == DatasetProjectRelation.dataset_uid) & (Dataset.deleted_at.is_(None)))
@@ -125,6 +130,16 @@ class ProjectRepository:
                 "uid": row_dict.pop("basin_uid", None),
                 "name": row_dict.pop("basin_name", None),
             }
+            if row_dict.get("parent_uid"):
+                row_dict["parent"] = {
+                    "uid": row_dict.pop("parent_uid"),
+                    "name": row_dict.pop("parent_name"),
+                }
+            else:
+                row_dict.pop("parent_uid", None)
+                row_dict.pop("parent_name", None)
+                row_dict["parent"] = None
+
             if row_dict.get("dataset_uid"):
                 row_dict["dataset"] = {
                     "uid": row_dict.pop("dataset_uid"),
