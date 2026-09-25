@@ -1,5 +1,7 @@
 import uuid
+from collections import defaultdict
 from fastapi import HTTPException, status
+from pydantic.alias_generators import to_camel
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, asc, func, update, delete, true, union_all, literal
@@ -569,10 +571,11 @@ class ProjectRepository:
 
 
     async def get_project_metrics(self, uid: uuid.UUID) -> dict | None:
-        project_exists = await self.db.scalar(
-            select(Project.uid).where(Project.uid == uid, Project.deleted_at.is_(None))
+        project = await self.db.execute(
+            select(Project.uid, Project.name, Project.status).where(Project.uid == uid, Project.deleted_at.is_(None))
         )
-        if not project_exists:
+        project_row = project.first()
+        if not project_row:
             return None
 
         stmt = (
@@ -595,41 +598,31 @@ class ProjectRepository:
 
         metrics = (await self.db.execute(stmt)).all()
 
-        nse = []
-        rmse = []
-        mae = []
-        coefficient_of_determination = []
+        result: dict[str, dict[str, list]] = defaultdict(lambda: {
+            "nse": [],
+            "rmse": [],
+            "mae": [],
+            "coefficient_of_determination": [],
+        })
 
         for row in metrics:
+            method_key = to_camel(row.method.replace("-", "_")) if row.method else "unknown"
             date_str = row.created_at.strftime("%Y-%m-%d") if row.created_at else None
-            nse.append({
+
+            base_item = {
                 "simulation_uid": row.simulation_uid,
                 "method": row.method,
-                "value": row.nse,
                 "date": date_str,
-            })
-            rmse.append({
-                "simulation_uid": row.simulation_uid,
-                "method": row.method,
-                "value": row.rmse,
-                "date": date_str,
-            })
-            mae.append({
-                "simulation_uid": row.simulation_uid,
-                "method": row.method,
-                "value": row.mae,
-                "date": date_str,
-            })
-            coefficient_of_determination.append({
-                "simulation_uid": row.simulation_uid,
-                "method": row.method,
-                "value": row.coefficient_of_determination,
-                "date": date_str,
-            })
+            }
+
+            result[method_key]["nse"].append({**base_item, "value": row.nse})
+            result[method_key]["rmse"].append({**base_item, "value": row.rmse})
+            result[method_key]["mae"].append({**base_item, "value": row.mae})
+            result[method_key]["coefficient_of_determination"].append({**base_item, "value": row.coefficient_of_determination})
 
         return {
-            "nse": nse,
-            "rmse": rmse,
-            "mae": mae,
-            "coefficient_of_determination": coefficient_of_determination,
+            "uid": project_row.uid,
+            "name": project_row.name,
+            "status": project_row.status,
+            "metrics": dict(result),
         }

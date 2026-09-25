@@ -47,6 +47,7 @@ class SimulationRepository:
             uid = data.uid,
             project_uid = data.project_uid,
             dataset_uid = data.dataset_uid,
+            name = data.name,
             methods = data.methods,
             status = data.status,
             scheduled_at = data.scheduled_at

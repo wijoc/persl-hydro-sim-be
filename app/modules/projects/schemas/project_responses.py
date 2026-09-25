@@ -152,17 +152,30 @@ class MetricResponse(BaseModel):
     date: str | None = None
 
 
-class ProjectDetailMetricResponse(BaseModel): 
+class MethodMetricsResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name=True, 
+        populate_by_name = True,
     )
 
-    nse: list[MetricResponse] | None = None
-    rmse: list[MetricResponse] | None = None
-    mae: list[MetricResponse] | None = None
-    coefficient_of_determination: list[MetricResponse] | None = None
+    nse: list[MetricResponse] = []
+    rmse: list[MetricResponse] = []
+    mae: list[MetricResponse] = []
+    coefficient_of_determination: list[MetricResponse] = []
+
+
+class ProjectDetailMetricResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
+    )
+
+    uid: uuid.UUID
+    name: str
+    status: str | None = None
+    metrics: dict[str, MethodMetricsResponse] = {}
 
 
 class ProjectFilterResponse(BaseModel): 

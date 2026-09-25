@@ -65,9 +65,11 @@ class SimulationService:
             raise ValueError("Simulation is already running")
         
         # Create simulation with scheduled status
+        utc_now = datetime.now(timezone.utc).strftime("%Y%m%d")
         simulation_data = SimulationCreate(
             project_uid = project_uid,
             dataset_uid = dataset_uid,
+            name = f"Simulation - {project.get('name', 'Baseline')} - {utc_now}",
             methods = project.get("methods", [])
         )
         

@@ -236,6 +236,7 @@ class ProjectSimulationSeeder:
                 project_uid = project.uid,
                 calibration_uid = None,
                 dataset_uid = dataset_daily.uid,
+                name = "Baseline Simulation",
                 methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
                 scheduled_at = datetime(2026, 6, 10, 9, 12, 12, tzinfo = timezone.utc),
@@ -246,14 +247,15 @@ class ProjectSimulationSeeder:
             session.add(sim_baseline)
             
             for method in sim_baseline.methods:
+                is_fj = method == "fj-mock"
                 sim_baseline_metric = SimulationMetric(
                     uid = uuid.uuid7(),
                     simulation_uid = sim_baseline_uid,
                     method = method,
-                    nse = Decimal("0.876"),
-                    rmse = Decimal("12.4"),
-                    mae = Decimal("8.3"),
-                    coefficient_of_determination = Decimal("0.890")
+                    nse = Decimal("0.876") if is_fj else Decimal("0.842"),
+                    rmse = Decimal("12.4") if is_fj else Decimal("14.1"),
+                    mae = Decimal("8.3") if is_fj else Decimal("9.7"),
+                    coefficient_of_determination = Decimal("0.890") if is_fj else Decimal("0.865")
                 )
                 session.add(sim_baseline_metric)
 
@@ -282,6 +284,7 @@ class ProjectSimulationSeeder:
                 project_uid = project.uid,
                 calibration_uid = cal_a_uid,
                 dataset_uid = dataset_daily.uid,
+                name = "Cal-A Simulation",
                 methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
                 scheduled_at = datetime(2026, 6, 12, 14, 5, 23, tzinfo = timezone.utc),
@@ -292,14 +295,15 @@ class ProjectSimulationSeeder:
             session.add(sim_cal_a)
             
             for method in sim_cal_a.methods:
+                is_fj = method == "fj-mock"
                 sim_cal_a_metric = SimulationMetric(
                     uid = uuid.uuid7(),
                     simulation_uid = sim_cal_a_uid,
                     method = method,
-                    nse = Decimal("0.912"),
-                    rmse = Decimal("9.8"),
-                    mae = Decimal("6.5"),
-                    coefficient_of_determination = Decimal("0.925")
+                    nse = Decimal("0.912") if is_fj else Decimal("0.885"),
+                    rmse = Decimal("9.8") if is_fj else Decimal("11.2"),
+                    mae = Decimal("6.5") if is_fj else Decimal("7.8"),
+                    coefficient_of_determination = Decimal("0.925") if is_fj else Decimal("0.898")
                 )
                 session.add(sim_cal_a_metric)
 
@@ -328,6 +332,7 @@ class ProjectSimulationSeeder:
                 project_uid = project.uid,
                 calibration_uid = cal_b_uid,
                 dataset_uid = dataset_daily.uid,
+                name = "Cal-B Simulation",
                 methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
                 scheduled_at = datetime(2026, 6, 15, 10, 44, 23, tzinfo = timezone.utc),
@@ -338,14 +343,15 @@ class ProjectSimulationSeeder:
             session.add(sim_cal_b)
             
             for method in sim_cal_b.methods:
+                is_fj = method == "fj-mock"
                 sim_cal_b_metric = SimulationMetric(
                     uid = uuid.uuid7(),
                     simulation_uid = sim_cal_b_uid,
                     method = method,
-                    nse = Decimal("0.924"),
-                    rmse = Decimal("8.2"),
-                    mae = Decimal("5.4"),
-                    coefficient_of_determination = Decimal("0.938")
+                    nse = Decimal("0.924") if is_fj else Decimal("0.905"),
+                    rmse = Decimal("8.2") if is_fj else Decimal("9.6"),
+                    mae = Decimal("5.4") if is_fj else Decimal("6.7"),
+                    coefficient_of_determination = Decimal("0.938") if is_fj else Decimal("0.918")
                 )
                 session.add(sim_cal_b_metric)
 
@@ -356,6 +362,7 @@ class ProjectSimulationSeeder:
                 project_uid = child_1_uid,
                 calibration_uid = None,
                 dataset_uid = dataset_proj.uid,
+                name = "CC Simulation",
                 methods = list(child_project_1.methods),
                 status = "running",
                 scheduled_at = datetime(2026, 6, 11, 22, 56, 12, tzinfo = timezone.utc),
@@ -383,6 +390,7 @@ class ProjectSimulationSeeder:
                 project_uid = child_1_uid,
                 calibration_uid = None,
                 dataset_uid = dataset_proj.uid,
+                name = "CC Simulation",
                 methods = list(child_project_1.methods),
                 status = "pending",
                 scheduled_at = datetime(2026, 6, 11, 22, 56, 12, tzinfo = timezone.utc),
