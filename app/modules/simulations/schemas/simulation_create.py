@@ -8,7 +8,7 @@ class SimulationCreate(BaseModel):
     uid: uuid.UUID = Field(default_factory=uuid.uuid7)
     project_uid: uuid.UUID
     dataset_uid: uuid.UUID
-    method: List[str]
+    methods: List[str]
     status: str = Field(default = SimulationStatus.SCHEDULED.value)
     scheduled_at: datetime = Field(default_factory = datetime.utcnow)
     

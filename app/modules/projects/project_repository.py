@@ -582,6 +582,7 @@ class ProjectRepository:
                 SimulationMetric.rmse,
                 SimulationMetric.mae,
                 SimulationMetric.coefficient_of_determination,
+                SimulationMetric.method,
                 Simulation.created_at,
             )
             .join(SimulationMetric, SimulationMetric.simulation_uid == Simulation.uid)
@@ -603,21 +604,25 @@ class ProjectRepository:
             date_str = row.created_at.strftime("%Y-%m-%d") if row.created_at else None
             nse.append({
                 "simulation_uid": row.simulation_uid,
+                "method": row.method,
                 "value": row.nse,
                 "date": date_str,
             })
             rmse.append({
                 "simulation_uid": row.simulation_uid,
+                "method": row.method,
                 "value": row.rmse,
                 "date": date_str,
             })
             mae.append({
                 "simulation_uid": row.simulation_uid,
+                "method": row.method,
                 "value": row.mae,
                 "date": date_str,
             })
             coefficient_of_determination.append({
                 "simulation_uid": row.simulation_uid,
+                "method": row.method,
                 "value": row.coefficient_of_determination,
                 "date": date_str,
             })

@@ -19,7 +19,8 @@ class Simulation(Base):
     calibration_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("calibrations.uid", ondelete="CASCADE"), index=True, nullable=True)
     dataset_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.uid", ondelete="CASCADE"), index=True, nullable=False)
 
-    method: Mapped[List[str]] = mapped_column(JSON, nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    methods: Mapped[List[str]] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="scheduled") # scheduled, running, completed, failed
 
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

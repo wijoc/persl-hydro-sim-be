@@ -236,25 +236,26 @@ class ProjectSimulationSeeder:
                 project_uid = project.uid,
                 calibration_uid = None,
                 dataset_uid = dataset_daily.uid,
-                method = list(project.methods) if project.methods else ["fj-mock", "nreca"],
+                methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
                 scheduled_at = datetime(2026, 6, 10, 9, 12, 12, tzinfo = timezone.utc),
                 started_at = datetime(2026, 6, 10, 9, 12, 15, tzinfo = timezone.utc),
                 completed_at = datetime(2026, 6, 10, 9, 16, 45, tzinfo = timezone.utc),
                 created_at = datetime(2026, 6, 10, 9, 12, 12, tzinfo = timezone.utc)
             )
-            sim_baseline_metric = SimulationMetric(
-                uid = uuid.uuid7(),
-                simulation_uid = sim_baseline_uid,
-                name = "Baseline Simulation",
-                description = "Simulation metrics for DAS Plumbon baseline",
-                nse = Decimal("0.876"),
-                rmse = Decimal("12.4"),
-                mae = Decimal("8.3"),
-                coefficient_of_determination = Decimal("0.890")
-            )
             session.add(sim_baseline)
-            session.add(sim_baseline_metric)
+            
+            for method in sim_baseline.methods:
+                sim_baseline_metric = SimulationMetric(
+                    uid = uuid.uuid7(),
+                    simulation_uid = sim_baseline_uid,
+                    method = method,
+                    nse = Decimal("0.876"),
+                    rmse = Decimal("12.4"),
+                    mae = Decimal("8.3"),
+                    coefficient_of_determination = Decimal("0.890")
+                )
+                session.add(sim_baseline_metric)
 
             # 5. Item 2: Cal-A Simulation (Calibration)
             # name: 'Cal-A Simulation', calibration: 'Run A', methods: project.methods, status: 'completed',
@@ -281,25 +282,26 @@ class ProjectSimulationSeeder:
                 project_uid = project.uid,
                 calibration_uid = cal_a_uid,
                 dataset_uid = dataset_daily.uid,
-                method = list(project.methods) if project.methods else ["fj-mock", "nreca"],
+                methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
                 scheduled_at = datetime(2026, 6, 12, 14, 5, 23, tzinfo = timezone.utc),
                 started_at = datetime(2026, 6, 12, 14, 5, 25, tzinfo = timezone.utc),
                 completed_at = datetime(2026, 6, 12, 14, 9, 10, tzinfo = timezone.utc),
                 created_at = datetime(2026, 6, 12, 14, 5, 23, tzinfo = timezone.utc)
             )
-            sim_cal_a_metric = SimulationMetric(
-                uid = uuid.uuid7(),
-                simulation_uid = sim_cal_a_uid,
-                name = "Cal-A Simulation",
-                description = "Metrics for Cal-A Run A",
-                nse = Decimal("0.912"),
-                rmse = Decimal("9.8"),
-                mae = Decimal("6.5"),
-                coefficient_of_determination = Decimal("0.925")
-            )
             session.add(sim_cal_a)
-            session.add(sim_cal_a_metric)
+            
+            for method in sim_cal_a.methods:
+                sim_cal_a_metric = SimulationMetric(
+                    uid = uuid.uuid7(),
+                    simulation_uid = sim_cal_a_uid,
+                    method = method,
+                    nse = Decimal("0.912"),
+                    rmse = Decimal("9.8"),
+                    mae = Decimal("6.5"),
+                    coefficient_of_determination = Decimal("0.925")
+                )
+                session.add(sim_cal_a_metric)
 
             # 6. Item 3: Cal-B Simulation (Calibration)
             # name: 'Cal-B Simulation', calibration: 'Run B', methods: project.methods, status: 'completed',
@@ -326,25 +328,26 @@ class ProjectSimulationSeeder:
                 project_uid = project.uid,
                 calibration_uid = cal_b_uid,
                 dataset_uid = dataset_daily.uid,
-                method = list(project.methods) if project.methods else ["fj-mock", "nreca"],
+                methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
                 scheduled_at = datetime(2026, 6, 15, 10, 44, 23, tzinfo = timezone.utc),
                 started_at = datetime(2026, 6, 15, 10, 44, 26, tzinfo = timezone.utc),
                 completed_at = datetime(2026, 6, 15, 10, 48, 55, tzinfo = timezone.utc),
                 created_at = datetime(2026, 6, 15, 10, 44, 23, tzinfo = timezone.utc)
             )
-            sim_cal_b_metric = SimulationMetric(
-                uid = uuid.uuid7(),
-                simulation_uid = sim_cal_b_uid,
-                name = "Cal-B Simulation",
-                description = "Metrics for Cal-B Run B",
-                nse = Decimal("0.924"),
-                rmse = Decimal("8.2"),
-                mae = Decimal("5.4"),
-                coefficient_of_determination = Decimal("0.938")
-            )
             session.add(sim_cal_b)
-            session.add(sim_cal_b_metric)
+            
+            for method in sim_cal_b.methods:
+                sim_cal_b_metric = SimulationMetric(
+                    uid = uuid.uuid7(),
+                    simulation_uid = sim_cal_b_uid,
+                    method = method,
+                    nse = Decimal("0.924"),
+                    rmse = Decimal("8.2"),
+                    mae = Decimal("5.4"),
+                    coefficient_of_determination = Decimal("0.938")
+                )
+                session.add(sim_cal_b_metric)
 
             # 7. Simulations for Child Scenario Project (Item 4: CC Simulation running, Item 5: CC Simulation pending)
             sim_child_1_uid = uuid.uuid7()
@@ -353,25 +356,26 @@ class ProjectSimulationSeeder:
                 project_uid = child_1_uid,
                 calibration_uid = None,
                 dataset_uid = dataset_proj.uid,
-                method = list(child_project_1.methods),
+                methods = list(child_project_1.methods),
                 status = "running",
                 scheduled_at = datetime(2026, 6, 11, 22, 56, 12, tzinfo = timezone.utc),
                 started_at = datetime(2026, 6, 11, 22, 56, 15, tzinfo = timezone.utc),
                 completed_at = None,
                 created_at = datetime(2026, 6, 11, 22, 56, 12, tzinfo = timezone.utc)
             )
-            sim_child_1_metric = SimulationMetric(
-                uid = uuid.uuid7(),
-                simulation_uid = sim_child_1_uid,
-                name = "CC Simulation",
-                description = "Climate change projection scenario simulation (running)",
-                nse = None,
-                rmse = None,
-                mae = None,
-                coefficient_of_determination = None
-            )
             session.add(sim_child_1)
-            session.add(sim_child_1_metric)
+            
+            for method in sim_child_1.methods:
+                sim_child_1_metric = SimulationMetric(
+                    uid = uuid.uuid7(),
+                    simulation_uid = sim_child_1_uid,
+                    method = method,
+                    nse = None,
+                    rmse = None,
+                    mae = None,
+                    coefficient_of_determination = None
+                )
+                session.add(sim_child_1_metric)
 
             sim_child_2_uid = uuid.uuid7()
             sim_child_2 = Simulation(
@@ -379,25 +383,26 @@ class ProjectSimulationSeeder:
                 project_uid = child_1_uid,
                 calibration_uid = None,
                 dataset_uid = dataset_proj.uid,
-                method = list(child_project_1.methods),
+                methods = list(child_project_1.methods),
                 status = "pending",
                 scheduled_at = datetime(2026, 6, 11, 22, 56, 12, tzinfo = timezone.utc),
                 started_at = None,
                 completed_at = None,
                 created_at = datetime(2026, 6, 11, 22, 56, 12, tzinfo = timezone.utc)
             )
-            sim_child_2_metric = SimulationMetric(
-                uid = uuid.uuid7(),
-                simulation_uid = sim_child_2_uid,
-                name = "CC Simulation",
-                description = "Climate change projection scenario simulation (pending)",
-                nse = None,
-                rmse = None,
-                mae = None,
-                coefficient_of_determination = None
-            )
             session.add(sim_child_2)
-            session.add(sim_child_2_metric)
+            
+            for method in sim_child_2.methods:
+                sim_child_2_metric = SimulationMetric(
+                    uid = uuid.uuid7(),
+                    simulation_uid = sim_child_2_uid,
+                    method = method,
+                    nse = None,
+                    rmse = None,
+                    mae = None,
+                    coefficient_of_determination = None
+                )
+                session.add(sim_child_2_metric)
 
             await session.commit()
             print("Project simulations, calibrations, and child projects seeded successfully.")

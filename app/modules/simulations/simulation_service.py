@@ -68,7 +68,7 @@ class SimulationService:
         simulation_data = SimulationCreate(
             project_uid = project_uid,
             dataset_uid = dataset_uid,
-            method = project.get("methods", [])
+            methods = project.get("methods", [])
         )
         
         simulation = await self.simulation_repository.create(simulation_data)

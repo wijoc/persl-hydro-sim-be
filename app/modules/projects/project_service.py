@@ -151,10 +151,7 @@ class ProjectService:
         project_direct_simulations: dict[uuid.UUID, list[dict]] = {}
 
         for sim, metric in simulations:
-            # Map simulation name
-            if metric and metric.name:
-                sim_name = metric.name
-            elif sim.calibration_uid and sim.calibration_uid in calibrations_map:
+            if sim.calibration_uid and sim.calibration_uid in calibrations_map:
                 sim_name = f"{calibrations_map[sim.calibration_uid].name} Simulation"
             elif sim.project_uid != uid and sim.project_uid in child_projects_map:
                 sim_name = f"{child_projects_map[sim.project_uid].name} Simulation"
@@ -168,7 +165,7 @@ class ProjectService:
                 "name": sim_name,
                 "type": "simulation",
                 "status": sim.status,
-                "methods": sim.method if sim.method else [],
+                "methods": sim.methods if sim.methods else [],
                 "nse": metric.nse if metric else None,
                 "rmse": metric.rmse if metric else None,
                 "date": sim.created_at.strftime("%d %b %Y") if sim.created_at else None,
