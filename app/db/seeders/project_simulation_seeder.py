@@ -254,7 +254,7 @@ class ProjectSimulationSeeder:
                     method = method,
                     nse = Decimal("0.876") if is_fj else Decimal("0.842"),
                     rmse = Decimal("12.4") if is_fj else Decimal("14.1"),
-                    mae = Decimal("8.3") if is_fj else Decimal("9.7"),
+                    pbias = Decimal("8.3") if is_fj else Decimal("9.7"),
                     coefficient_of_determination = Decimal("0.890") if is_fj else Decimal("0.865")
                 )
                 session.add(sim_baseline_metric)
@@ -302,7 +302,7 @@ class ProjectSimulationSeeder:
                     method = method,
                     nse = Decimal("0.912") if is_fj else Decimal("0.885"),
                     rmse = Decimal("9.8") if is_fj else Decimal("11.2"),
-                    mae = Decimal("6.5") if is_fj else Decimal("7.8"),
+                    pbias = Decimal("6.5") if is_fj else Decimal("7.8"),
                     coefficient_of_determination = Decimal("0.925") if is_fj else Decimal("0.898")
                 )
                 session.add(sim_cal_a_metric)
@@ -350,7 +350,7 @@ class ProjectSimulationSeeder:
                     method = method,
                     nse = Decimal("0.924") if is_fj else Decimal("0.905"),
                     rmse = Decimal("8.2") if is_fj else Decimal("9.6"),
-                    mae = Decimal("5.4") if is_fj else Decimal("6.7"),
+                    pbias = Decimal("5.4") if is_fj else Decimal("6.7"),
                     coefficient_of_determination = Decimal("0.938") if is_fj else Decimal("0.918")
                 )
                 session.add(sim_cal_b_metric)
@@ -379,7 +379,7 @@ class ProjectSimulationSeeder:
                     method = method,
                     nse = None,
                     rmse = None,
-                    mae = None,
+                    pbias = None,
                     coefficient_of_determination = None
                 )
                 session.add(sim_child_1_metric)
@@ -407,7 +407,7 @@ class ProjectSimulationSeeder:
                     method = method,
                     nse = None,
                     rmse = None,
-                    mae = None,
+                    pbias = None,
                     coefficient_of_determination = None
                 )
                 session.add(sim_child_2_metric)

@@ -22,7 +22,7 @@ class SimulationMetric(Base):
 
     method: Mapped[str] = mapped_column(String(50), nullable=False) # one of fj-mock, nreca
 
-    rmse: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
-    mae: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
     nse: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    rmse: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
+    pbias: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
     coefficient_of_determination: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)

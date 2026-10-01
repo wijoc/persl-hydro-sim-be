@@ -139,6 +139,18 @@ class SimulationService:
                 normalized_datasets = normalized_datasets,
                 calculation_results = calculation_results
             )
+
+            # Calculate simulation regression metrics
+            metric_results = await self.hydrology_service.calc_regression_metric(
+                simulation = simulation,
+                in_memory_results = calculation_results
+            )
+
+            # Store the calculation metrics
+            await self.simulation_repository.store_simulation_metrics(
+                simulation_uid = simulation.uid,
+                metrics = metric_results
+            )
             
             # Set simulation status to completed
             await self.simulation_repository.update(

@@ -1,4 +1,6 @@
+import math
 import uuid
+from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -157,3 +159,73 @@ class SimulationRepository:
                 self.db.add(nreca)
                 
         await self.db.commit()
+        
+
+    async def get_simulation_discharge_by_method(self, simulation_uid: uuid.UUID, method: str):
+        from app.models.simulation_result import SimulationResult
+        from app.models.simulation_result_fj_mock import SimulationResultFjMock
+        from app.models.simulation_result_nreca import SimulationResultNreca
+        from app.modules.projects.schemas.project_data import MethodFilter
+
+        is_fj = method in (MethodFilter.FJ_MOCK, MethodFilter.FJ_MOCK.value) or "fj" in str(method).lower()
+        method_model = SimulationResultFjMock if is_fj else SimulationResultNreca
+
+        stmt = (
+            select(
+                SimulationResult.observed_discharge_q,
+                method_model.total_discharge
+            )
+            .join(method_model, SimulationResult.uid == method_model.result_uid)
+            .where(
+                SimulationResult.simulation_uid == simulation_uid,
+                SimulationResult.deleted_at.is_(None)
+            )
+            .order_by(SimulationResult.result_date.asc(), SimulationResult.period_index.asc())
+        )
+        result = await self.db.execute(stmt)
+        return list(result.all())
+
+    def _to_decimal(self, val: object) -> Decimal | None:
+        if val is None:
+            return None
+        try:
+            float_val = float(val)
+            if math.isnan(float_val) or math.isinf(float_val):
+                return None
+            return Decimal(str(round(float_val, 4)))
+        except (ValueError, TypeError):
+            return None
+
+    async def store_simulation_metrics(
+        self,
+        simulation_uid: uuid.UUID,
+        metrics: dict
+    ) -> list:
+        from app.models.simulation_metric import SimulationMetric
+        from app.modules.projects.schemas.project_data import MethodFilter
+
+        method_keys = [
+            MethodFilter.NRECA.value if hasattr(MethodFilter.NRECA, "value") else "nreca",
+            MethodFilter.FJ_MOCK.value if hasattr(MethodFilter.FJ_MOCK, "value") else "fj-mock",
+        ]
+
+        stored_metrics = []
+        for method in method_keys:
+            method_data = metrics.get(method)
+            if not method_data and "nse" in metrics and len([k for k in method_keys if k in metrics]) == 0:
+                method_data = metrics
+            if method_data and isinstance(method_data, dict):
+                sim_metric = SimulationMetric(
+                    uid = uuid.uuid7(),
+                    simulation_uid = simulation_uid,
+                    method = method,
+                    nse = self._to_decimal(method_data.get("nse")),
+                    rmse = self._to_decimal(method_data.get("rmse")),
+                    pbias = self._to_decimal(method_data.get("pbias")),
+                    coefficient_of_determination = self._to_decimal(method_data.get("coefficient_of_determination")),
+                )
+                self.db.add(sim_metric)
+                stored_metrics.append(sim_metric)
+
+        await self.db.commit()
+        return stored_metrics

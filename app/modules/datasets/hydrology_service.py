@@ -1,6 +1,7 @@
 from decimal import Decimal
 import uuid
 import math
+import numpy as np
 
 from app.modules.projects.schemas.project_data import ProjectStatus, MethodFilter
 from app.modules.projects.project_repository import ProjectRepository
@@ -10,14 +11,29 @@ from app.modules.basins.basin_repository import BasinRepository
 from app.modules.datasets.schemas.dataset_data import InputResolution
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
+from app.modules.simulations.simulation_repository import SimulationRepository
 
 
+""" 
+Hydrolocy Service Class
+All hydrological calculations related to flow calculation and/or water discharge should be done in this class
+
+Personal Note : 
+- Use `triple-"` for method description and `#` for psudeo-code
+- Use underscore_snake_case for variable and method naming convention that visibility is private
+"""
 class HydrologyService:
-    def __init__(self, project_repository: ProjectRepository, dataset_repository: DatasetRepository, basin_repository: BasinRepository):
+    def __init__(
+        self,
+        project_repository: ProjectRepository,
+        dataset_repository: DatasetRepository,
+        basin_repository: BasinRepository,
+        simulation_repository: SimulationRepository | None = None
+    ):
         self.project_repository = project_repository
         self.dataset_repository = dataset_repository
         self.basin_repository = basin_repository
-
+        self.simulation_repository = simulation_repository or SimulationRepository(dataset_repository.db)
     
     async def run_dependable_flow_calculation(self, project_uid: uuid.UUID):
         # Get project by uid
@@ -56,7 +72,6 @@ class HydrologyService:
             
         except Exception as e:
             raise e
-
 
     async def calc_fj_mock(self, project, normalized_datasets) -> dict:
         # prepare result variable
@@ -218,7 +233,6 @@ class HydrologyService:
             }
             
         return fj_mock_results
-
 
     async def calc_nreca(self, project, normalized_datasets) -> dict:
         # prepare result variable
@@ -385,3 +399,283 @@ class HydrologyService:
             
         return nreca_results
             
+    """ Get a value from a dictionary or an object attribute. """
+    def _get_field(self, data: object, field_name: str, default: object = None) -> object:
+        if isinstance(data, dict):
+            return data.get(field_name, default)
+        return getattr(data, field_name, default)
+
+    """ Check if the method name contain or is NRECA. """
+    def _is_nreca(self, method_name: str) -> bool:
+        cleaned_name = str(method_name).lower().replace(" ", "").replace("-", "").replace("_", "")
+        return cleaned_name == "nreca"
+
+    """ Check if the method name contain or is FJ Mock. """
+    def _is_fj_mock(self, method_name: str) -> bool:
+        cleaned_name = str(method_name).lower().replace(" ", "").replace("-", "").replace("_", "")
+        return cleaned_name in ("fjmock", "mock")
+
+    """ Find the matching key in the in-memory results dictionary. """
+    def _find_method_key(self, in_memory_results: dict, method_type: str) -> str | None:
+        for key in in_memory_results.keys():
+            if method_type == "nreca" and self._is_nreca(key):
+                return str(key)
+            if method_type == "fj-mock" and self._is_fj_mock(key):
+                return str(key)
+        return None
+
+    """ Extract total discharge values from calculation results data. Supports nested dictionary structure or list of records. """
+    def _extract_simulated_discharge(self, method_data: object) -> list[float]:
+        if not method_data:
+            return []
+
+        simulated_values: list[float] = []
+
+        # IF Results structured as nested dictionary by date and period
+        if isinstance(method_data, dict):
+            for _date_key, periods in method_data.items():
+                if isinstance(periods, dict):
+                    for _period_key, record in periods.items():
+                        if isinstance(record, dict):
+                            simulated_values.append(float(record.get("total_discharge") or 0.0))
+                        elif isinstance(record, (int, float, Decimal)):
+                            simulated_values.append(float(record))
+                elif isinstance(periods, (int, float, Decimal)):
+                    simulated_values.append(float(periods))
+
+        # IF Results structured as a list of records
+        elif isinstance(method_data, list):
+            for item in method_data:
+                if isinstance(item, dict):
+                    simulated_values.append(float(item.get("total_discharge") or 0.0))
+                elif isinstance(item, (int, float, Decimal)):
+                    simulated_values.append(float(item))
+
+        return simulated_values
+
+    """ Retrieve observed discharge dataset from database or simulation payload. """
+    async def _get_observed_discharge_dataset(self, simulation: object) -> list[float]:
+        # 1. Look for dataset UID
+        dataset_uid = self._get_field(simulation, "dataset_uid")
+        if not dataset_uid:
+            dataset = self._get_field(simulation, "dataset")
+            dataset_uid = self._get_field(dataset, "uid")
+
+        observed_discharge: list[float] = []
+
+        # 2. Fetch from repository if dataset UID is available
+        if dataset_uid:
+            resolution = self._get_field(simulation, "resolution")
+            if not resolution:
+                project_uid = self._get_field(simulation, "project_uid")
+                if project_uid:
+                    project = await self.project_repository.get_by_uid(project_uid)
+                    if project:
+                        resolution = project.get("resolution") if isinstance(project, dict) else getattr(project, "resolution", None)
+
+            normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(
+                dataset_uid, resolution
+            )
+            if normalized_datasets:
+                observed_discharge = [
+                    float(row.get("observed_discharge_q") or 0.0)
+                    for _, row in normalized_datasets
+                ]
+            else:
+                timeseries = await self.dataset_repository.get_timeseries_by_dataset_uid(dataset_uid)
+                if timeseries:
+                    observed_discharge = [
+                        float(getattr(ts, "observed_discharge_q", 0.0) or 0.0)
+                        for ts in timeseries
+                    ]
+
+        # 3. Fallback: payload directly contains observed_discharge
+        elif isinstance(simulation, dict) and "observed_discharge" in simulation:
+            observed_discharge = [float(x or 0.0) for x in simulation["observed_discharge"]]
+
+        return observed_discharge
+
+    async def _get_discharges_by_method(
+        self,
+        method_type: str,
+        in_memory_results: dict | None,
+        simulation_uid: uuid.UUID | str | None,
+        observed_discharge_dataset: list[float]
+    ) -> tuple[list[float], list[float]]:
+        # Extract matched observed and simulated discharge series for a method.
+        # Both lists are trimmed to the same length for pairwise metric calculation.
+        observed_list: list[float] = []
+        simulated_list: list[float] = []
+
+        # From in-memory calculation results if available
+        if in_memory_results and isinstance(in_memory_results, dict):
+            matched_key = self._find_method_key(in_memory_results, method_type)
+            if matched_key and matched_key in in_memory_results:
+                method_data = in_memory_results[matched_key]
+                simulated_list = self._extract_simulated_discharge(method_data)
+
+                if observed_discharge_dataset:
+                    observed_list = list(observed_discharge_dataset)
+
+        # From database via simulation_repository if not found in memory
+        if not simulated_list and simulation_uid:
+            db_results = await self.simulation_repository.get_simulation_discharge_by_method(
+                simulation_uid, method_type
+            )
+            for row_obs, row_sim in db_results:
+                observed_list.append(float(row_obs or 0.0))
+                simulated_list.append(float(row_sim or 0.0))
+
+        # Fallback for observed discharge if still empty
+        if not observed_list and observed_discharge_dataset:
+            observed_list = list(observed_discharge_dataset)
+
+        # Align lengths of observed and simulated lists
+        min_length = min(len(observed_list), len(simulated_list))
+        return observed_list[:min_length], simulated_list[:min_length]
+
+    """ Calculate regression metrics (NSE, RMSE, R2, PBIAS) for a simulation. """
+    async def calc_regression_metric(
+        self,
+        simulation: object,
+        in_memory_results: dict | None = None
+    ) -> dict:
+        # Load observed discharge data
+        observed_discharge_dataset = await self._get_observed_discharge_dataset(simulation)
+
+        # Validate methods
+        methods = self._get_field(simulation, "methods")
+        if not methods:
+            raise Exception("Simulation methods is empty")
+
+        has_nreca = any(self._is_nreca(m) for m in methods)
+        has_fj_mock = any(self._is_fj_mock(m) for m in methods)
+
+        if not has_nreca and not has_fj_mock:
+            raise Exception("Neither nreca nor fj-mock method found in simulation methods")
+
+        # Get simulation UID and in-memory results if available
+        simulation_uid = self._get_field(simulation, "uid")
+        if in_memory_results is None:
+            if isinstance(simulation, dict):
+                in_memory_results = simulation.get("results") or simulation.get("calculation_results")
+            elif hasattr(simulation, "results"):
+                in_memory_results = getattr(simulation, "results")
+
+        regression_metric_results: dict[str, dict[str, float] | float] = {}
+
+        # Process NRECA metrics
+        if has_nreca:
+            obs_nreca, sim_nreca = await self._get_discharges_by_method(
+                method_type = "nreca",
+                in_memory_results = in_memory_results,
+                simulation_uid = simulation_uid,
+                observed_discharge_dataset = observed_discharge_dataset
+            )
+            if not obs_nreca or not sim_nreca:
+                raise Exception("No discharge data found for nreca simulation")
+
+            regression_metric_results[MethodFilter.NRECA.value] = {
+                "nse": await self.calc_nse(obs_nreca, sim_nreca),
+                "rmse": await self.calc_rmse(obs_nreca, sim_nreca),
+                "coefficient_of_determination": await self.calc_coefficient_of_determination(obs_nreca, sim_nreca),
+                "pbias": await self.calc_pbias(obs_nreca, sim_nreca)
+            }
+
+        # Process FJ-Mock metrics
+        if has_fj_mock:
+            obs_fj, sim_fj = await self._get_discharges_by_method(
+                method_type = "fj-mock",
+                in_memory_results = in_memory_results,
+                simulation_uid = simulation_uid,
+                observed_discharge_dataset = observed_discharge_dataset
+            )
+            if not obs_fj or not sim_fj:
+                raise Exception("No discharge data found for fj-mock simulation")
+
+            regression_metric_results[MethodFilter.FJ_MOCK.value] = {
+                "nse": await self.calc_nse(obs_fj, sim_fj),
+                "rmse": await self.calc_rmse(obs_fj, sim_fj),
+                "coefficient_of_determination": await self.calc_coefficient_of_determination(obs_fj, sim_fj),
+                "pbias": await self.calc_pbias(obs_fj, sim_fj)
+            }
+
+        # Flatten metric keys if only one method was evaluated
+        if len(regression_metric_results) == 1:
+            single_metric = next(iter(regression_metric_results.values()))
+            if isinstance(single_metric, dict):
+                regression_metric_results.update({
+                    "nse": single_metric["nse"],
+                    "rmse": single_metric["rmse"],
+                    "coefficient_of_determination": single_metric["coefficient_of_determination"],
+                    "pbias": single_metric["pbias"]
+                })
+
+        return regression_metric_results
+
+    """ Calculate Nash-Sutcliffe Efficiency (NSE). """
+    async def calc_nse(self, observed: list[float], simulated: list[float]) -> float:
+        # Formula:
+        # NSE = 1 - ( sum((observed - simulated)^2) / sum((observed - mean(observed))^2) )
+        observed_array = np.array(observed, dtype = float)
+        simulated_array = np.array(simulated, dtype = float)
+
+        mean_observed = np.mean(observed_array)
+        numerator = np.sum((observed_array - simulated_array) ** 2)
+        denominator = np.sum((observed_array - mean_observed) ** 2)
+
+        if denominator == 0:
+            return float("nan")
+
+        nse = 1.0 - (numerator / denominator)
+        return float(nse)
+
+    async def calc_rmse(self, observed: list[float], simulated: list[float]) -> float:
+        """ Calculate Root Mean Squared Error (RMSE)."""
+        # Formula:
+        # MSE = mean( (observed - simulated)^2 )
+        # RMSE = sqrt(MSE)
+
+        # prepare observed and simulated data
+        observed_array = np.array(observed, dtype = float)
+        simulated_array = np.array(simulated, dtype = float)
+
+        mse = np.mean((observed_array - simulated_array) ** 2)
+        rmse = np.sqrt(mse)
+
+        return float(rmse)
+
+    """ Calculate Coefficient of Determination (R^2), calculated as the square of the Pearson correlation coefficient. """
+    async def calc_coefficient_of_determination(self, observed: list[float], simulated: list[float]) -> float:
+        # Prepare observed and simulated data
+        observed_array = np.array(observed, dtype = float)
+        simulated_array = np.array(simulated, dtype = float)
+
+        # Pearson correlation requires at least 2 points and non-constant data
+        if len(observed_array) < 2 or np.all(observed_array == observed_array[0]) or np.all(simulated_array == simulated_array[0]):
+            return 0.0
+
+        correlation_matrix = np.corrcoef(observed_array, simulated_array)
+        r_value = correlation_matrix[0, 1]
+
+        if np.isnan(r_value):
+            return 0.0
+
+        return float(r_value ** 2)
+
+    """ Calculate Percent Bias (PBIAS). """
+    async def calc_pbias(self, observed: list[float], simulated: list[float]) -> float:
+        # Formula:
+        # PBIAS = ( sum(observed - simulated) / sum(observed) ) * 100
+
+        # prepare observed and simulated data
+        observed_array = np.array(observed, dtype = float)
+        simulated_array = np.array(simulated, dtype = float)
+
+        sum_observed = np.sum(observed_array)
+        if sum_observed == 0:
+            return float("nan")
+
+        pbias = (np.sum(observed_array - simulated_array) / sum_observed) * 100.0
+        return float(pbias)
+        
