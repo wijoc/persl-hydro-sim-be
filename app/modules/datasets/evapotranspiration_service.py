@@ -6,6 +6,7 @@ import uuid
 import math
 import calendar
 import logging
+import asyncio
 
 from app.modules.datasets.schemas.dataset_data import ETSource, DatasetStatus, InputResolution
 
@@ -19,7 +20,13 @@ class EvapotranspirationService :
         self.dataset_repository = dataset_repository
         self.basin_repository = basin_repository
 
-    async def run_normalization(self, dataset_uid: uuid.UUID, mode: str, old_status: str):
+    """ Run timeseries normalization and potential evapotranspiration (PET) calculation.
+        Args:
+            ctx: Optional TaskContext injected by TaskManager. Provides cooperative
+                lifecycle control (pause/resume via asyncio.Event and cancellation
+                checkpoints via asyncio.CancelledError inside the timeseries processing loop).
+    """
+    async def run_normalization(self, dataset_uid: uuid.UUID, mode: str, old_status: str, ctx = None):
         from app.modules.datasets.schemas.dataset_data import NormalizationMode
         from datetime import datetime
         
@@ -48,6 +55,9 @@ class EvapotranspirationService :
             
             # Loop timeseries 
             for timeserie in timeseries:
+                # Checkpoint: yield to event loop, wait if paused, or raise CancelledError if stopped
+                if ctx:
+                    await ctx.checkpoint()
                 # Check what data set et_source
                 if dataset.et_source_type == ETSource.PENMAN or dataset.et_source_type == ETSource.PENMAN_MOD:
                     # Calculate Geographical Data
@@ -84,13 +94,27 @@ class EvapotranspirationService :
             await self.dataset_repository.update_dataset_status_and_mode(dataset_uid, DatasetStatus.NORMALIZED)
             # Log success history
             await self.dataset_repository.insert_normalization_history(
-                dataset_uid=dataset_uid,
-                mode=mode,
-                old_status=old_status,
-                process_status="success",
-                comment=None
+                dataset_uid = dataset_uid,
+                mode = mode,
+                old_status = old_status,
+                process_status = "success",
+                comment = None
             )
             logger.info(f"[{dataset_uid}] Successfully completed normalization.")
+        except asyncio.CancelledError:
+            logger.info(f"[{dataset_uid}] Normalization was stopped/cancelled by user.")
+            if mode == NormalizationMode.AUTOMATIC.value:
+                await self.dataset_repository.update_status(dataset_uid, DatasetStatus.ERROR_NORMALIZATION)
+            else:
+                await self.dataset_repository.update_dataset_status_and_mode(dataset_uid, DatasetStatus.ERROR_NORMALIZATION, NormalizationMode.MANUAL.value)
+            await self.dataset_repository.insert_normalization_history(
+                dataset_uid = dataset_uid,
+                mode = mode,
+                old_status = old_status,
+                process_status = "cancelled",
+                comment = "Normalization stopped by user"
+            )
+            raise
         except Exception as e:
             error_message = str(e)
             logger.error(f"[{dataset_uid}] Error during normalization: {error_message}")

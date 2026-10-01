@@ -8,22 +8,24 @@ from app.modules.projects.project_repository import ProjectRepository
 from app.modules.simulations.simulation_repository import SimulationRepository
 from app.modules.datasets.hydrology_service import HydrologyService
 from app.modules.simulations.simulation_service import SimulationService
+from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
+from app.core.task_manager import task_manager
 from app.core.config import settings
 import logging
 
 logger = logging.getLogger(__name__)
 
 class AsyncTaskWrapper:
-    def __init__(self, override_job=None):
+    def __init__(self, job_type: str = "simulation", override_job = None):
+        self.job_type = job_type
         self.override_job = override_job
 
     def add_task(self, func, *args, **kwargs):
-        if self.override_job:
-            asyncio.create_task(self.override_job(*args, **kwargs))
-        else:
-            asyncio.create_task(func(*args, **kwargs))
+        coro_fn = self.override_job if self.override_job else func
+        target_uid = args[0] if args else kwargs.get("uid") or kwargs.get("project_uid") or kwargs.get("dataset_uid")
+        task_manager.spawn(self.job_type, target_uid, coro_fn, *args, **kwargs)
 
-async def run_simulation_job(project_uid):
+async def run_simulation_job(project_uid, ctx = None):
     try:
         async with async_session() as db:
             project_repo = ProjectRepository(db)
@@ -32,9 +34,25 @@ async def run_simulation_job(project_uid):
             basin_repo = BasinRepository(db)
             hydrology_service = HydrologyService(project_repo, dataset_repo, basin_repo)
             sim_service = SimulationService(project_repo, dataset_repo, sim_repo, hydrology_service)
-            await sim_service.run_simulation(project_uid)
+            await sim_service.run_simulation(project_uid, ctx = ctx)
+    except asyncio.CancelledError:
+        raise
     except Exception as e:
         logger.error(f"Error running simulation for project {project_uid}: {e}")
+        raise
+
+async def run_normalization_job(dataset_uid, mode = "manual", old_status = "valid", ctx = None):
+    try:
+        async with async_session() as db:
+            dataset_repo = DatasetRepository(db)
+            basin_repo = BasinRepository(db)
+            et_service = EvapotranspirationService(dataset_repo, basin_repo)
+            await et_service.run_normalization(dataset_uid, mode = mode, old_status = old_status, ctx = ctx)
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        logger.error(f"Error running normalization for dataset {dataset_uid}: {e}")
+        raise
 
 async def run_automatic_normalizations():
     try:
@@ -42,7 +60,7 @@ async def run_automatic_normalizations():
             dataset_repo = DatasetRepository(db)
             basin_repo = BasinRepository(db)
             dataset_service = DatasetService(dataset_repo, basin_repo)
-            wrapper = AsyncTaskWrapper()
+            wrapper = AsyncTaskWrapper(job_type = "normalization", override_job = run_normalization_job)
             await dataset_service.process_automatic_normalizations(wrapper)
     except Exception as e:
         logger.error(f"Error in automatic normalizations job: {e}")
@@ -56,7 +74,7 @@ async def run_automatic_simulations():
             basin_repo = BasinRepository(db)
             hydrology_service = HydrologyService(project_repo, dataset_repo, basin_repo)
             sim_service = SimulationService(project_repo, dataset_repo, sim_repo, hydrology_service)
-            wrapper = AsyncTaskWrapper(override_job = run_simulation_job)
+            wrapper = AsyncTaskWrapper(job_type = "simulation", override_job = run_simulation_job)
             await sim_service.process_automatic_simulations(wrapper)
     except Exception as e:
         logger.error(f"Error in automatic simulations job: {e}")

@@ -14,6 +14,7 @@ from app.modules.soil_types.soil_type_router import router as soil_type_router
 from app.modules.land_usages.land_usage_router import router as land_usage_router
 from app.modules.simulations.simulation_router import router as simulation_router
 from app.modules.system.system_router import router as system_router
+from app.modules.jobs.router import router as job_router
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.config import settings
@@ -67,6 +68,7 @@ api_router.include_router(soil_type_router)
 api_router.include_router(land_usage_router)
 api_router.include_router(simulation_router)
 api_router.include_router(system_router)
+api_router.include_router(job_router)
 
 app.include_router(api_router)
 

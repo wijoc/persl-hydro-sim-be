@@ -253,12 +253,19 @@ class DatasetService:
         if dataset.normalization_mode != NormalizationMode.MANUAL.value or dataset.status != DatasetStatus.VALID.value:
             raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = "Dataset is not in a valid state for normalization.")
             
-        old_status = dataset.status
+        old_status = dataset.status.value if hasattr(dataset.status, "value") else str(dataset.status)
         await self.dataset_repository.update_status(uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
         
-        from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
-        et_service = EvapotranspirationService(self.dataset_repository, self.basin_repository)
-        background_tasks.add_task(et_service.run_normalization, uid, mode=NormalizationMode.MANUAL.value, old_status=old_status)
+        try:
+            # Spawn job via TaskManager so it is registered for monitoring, pause, resume, and stop
+            from app.core.scheduler import run_normalization_job
+            from app.core.task_manager import task_manager
+            task_manager.spawn("normalization", uid, run_normalization_job, uid, mode=NormalizationMode.MANUAL.value, old_status=old_status)
+        except Exception:
+            # Fallback to standard BackgroundTasks if TaskManager is not available
+            from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
+            et_service = EvapotranspirationService(self.dataset_repository, self.basin_repository)
+            background_tasks.add_task(et_service.run_normalization, uid, mode=NormalizationMode.MANUAL.value, old_status=old_status)
         
         return True
 

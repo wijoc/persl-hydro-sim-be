@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -77,7 +78,13 @@ class SimulationService:
 
         return simulation.uid
 
-    async def run_simulation(self, project_uid: uuid.UUID) -> Simulation | None:
+    """ Run simulation pipeline for a project.
+        Args:
+            ctx: Optional TaskContext injected by TaskManager. Provides cooperative
+                lifecycle control (pause/resume via asyncio.Event and cancellation
+                checkpoints via asyncio.CancelledError).
+    """
+    async def run_simulation(self, project_uid: uuid.UUID, ctx = None) -> Simulation | None:
         logger.info(f"[{project_uid}] Starting simulation process...")
         project, dataset_uid = await self._validate_project_and_get_dataset_info(project_uid)
 
@@ -123,8 +130,16 @@ class SimulationService:
             return None
 
         try:
+            # Checkpoint: yield to event loop, wait if paused, or raise CancelledError if stopped
+            if ctx:
+                await ctx.checkpoint()
+
             # Call Hydrology service to run calculation
             calculation_results = await self.hydrology_service.run_dependable_flow_calculation(project.get("uid"))
+            
+            # Checkpoint: check pause/cancel status before persisting large calculation results
+            if ctx:
+                await ctx.checkpoint()
             
             # Fetch normalized datasets again to get rainfall, evapotranspiration, and rainy days
             normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(
@@ -139,12 +154,20 @@ class SimulationService:
                 normalized_datasets = normalized_datasets,
                 calculation_results = calculation_results
             )
+            
+            # Checkpoint: check pause/cancel status before metrics calculation
+            if ctx:
+                await ctx.checkpoint()
 
             # Calculate simulation regression metrics
             metric_results = await self.hydrology_service.calc_regression_metric(
                 simulation = simulation,
                 in_memory_results = calculation_results
             )
+            
+            # Checkpoint: check pause/cancel status before finalizing simulation
+            if ctx:
+                await ctx.checkpoint()
 
             # Store the calculation metrics
             await self.simulation_repository.store_simulation_metrics(
@@ -159,11 +182,25 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = None
             )
+            
             logger.info(f"[{project_uid}] Successfully completed simulation {simulation.uid}.")
+            
             return simulation
+        except asyncio.CancelledError:
+            # Handle worker stop/cancellation requested through TaskManager
+            logger.info(f"[{project_uid}] Simulation was stopped/cancelled by user.")
+            await self.simulation_repository.update(
+                simulation.uid,
+                status = SimulationStatus.FAILED,
+                completed_at = datetime.now(timezone.utc),
+                error = "Simulation stopped by user"
+            )
+            
+            raise
         except Exception as e:
             error_message = str(e)
             logger.error(f"[{project_uid}] Error during simulation {simulation.uid}: {error_message}")
+            
             # Set simulation status to failed and store the error message
             await self.simulation_repository.update(
                 simulation.uid,
@@ -171,6 +208,7 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = error_message
             )
+            
             raise e
 
     async def trigger_simulation_on_demand(self, project_uid: uuid.UUID, background_tasks) -> bool:
@@ -213,9 +251,12 @@ class SimulationService:
                     )
 
         try:
+            # Spawn job via TaskManager so it is registered for monitoring, pause, resume, and stop
             from app.core.scheduler import run_simulation_job
-            background_tasks.add_task(run_simulation_job, project_uid)
+            from app.core.task_manager import task_manager
+            task_manager.spawn("simulation", project_uid, run_simulation_job, project_uid)
         except Exception:
+            # Fallback to standard BackgroundTasks if TaskManager is not available
             background_tasks.add_task(self.run_simulation, project_uid)
         return True
 
