@@ -583,7 +583,7 @@ class ProjectRepository:
                 Simulation.uid.label("simulation_uid"),
                 SimulationMetric.nse,
                 SimulationMetric.rmse,
-                SimulationMetric.mae,
+                SimulationMetric.pbias,
                 SimulationMetric.coefficient_of_determination,
                 SimulationMetric.method,
                 Simulation.created_at,
@@ -601,7 +601,7 @@ class ProjectRepository:
         result: dict[str, dict[str, list]] = defaultdict(lambda: {
             "nse": [],
             "rmse": [],
-            "mae": [],
+            "pbias": [],
             "coefficient_of_determination": [],
         })
 
@@ -617,7 +617,7 @@ class ProjectRepository:
 
             result[method_key]["nse"].append({**base_item, "value": row.nse})
             result[method_key]["rmse"].append({**base_item, "value": row.rmse})
-            result[method_key]["mae"].append({**base_item, "value": row.mae})
+            result[method_key]["pbias"].append({**base_item, "value": row.pbias})
             result[method_key]["coefficient_of_determination"].append({**base_item, "value": row.coefficient_of_determination})
 
         return {

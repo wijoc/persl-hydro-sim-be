@@ -161,7 +161,7 @@ class MethodMetricsResponse(BaseModel):
 
     nse: list[MetricResponse] = []
     rmse: list[MetricResponse] = []
-    mae: list[MetricResponse] = []
+    pbias: list[MetricResponse] = []
     coefficient_of_determination: list[MetricResponse] = []
 
 
