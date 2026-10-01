@@ -48,3 +48,4 @@ websockets==16.0
 sqlalchemy
 openpyxl
 apscheduler
+numpy
