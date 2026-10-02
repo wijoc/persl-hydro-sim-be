@@ -8,7 +8,12 @@ from decimal import Decimal
 from app.models.basin import Basin
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.basins.schemas.basin_requests import BasinFilter
-from app.modules.basins.schemas.basin_responses import BasinDetailResponse, BasinResponse, BasinOptionResponse
+from app.modules.basins.schemas.basin_responses import (
+    BasinDetailResponse,
+    BasinResponse,
+    BasinOptionResponse,
+    BasinOptionMapResponse,
+)
 from app.modules.basins.schemas.basin_create import BasinCreateRequest, BasinCreateResponse
 from app.modules.basins.schemas.basin_update import BasinUpdateRequest, BasinUpdateResponse
 from app.shared.schemas.pagination_response import PaginationResponse
@@ -23,7 +28,12 @@ class BasinService:
     def __init__(self, repository: BasinRepository) -> None:
         self.repository = repository
 
-    async def get_all_basins(self, query_params: BasinFilter) -> tuple[list[BasinResponse] | list[BasinOptionResponse], PaginationResponse | None]:
+    async def get_all_basins(
+        self, query_params: BasinFilter
+    ) -> tuple[
+        list[BasinResponse] | list[BasinOptionMapResponse] | list[BasinOptionResponse],
+        PaginationResponse | None
+    ]:
         # Whitelist of allowed sortable columns to prevent unauthorized sorting / AttributeError
         allowed_order_by = {"created_at", "name", "river_name", "status"}
         allowed_order = {"asc", "desc"}
@@ -55,8 +65,9 @@ class BasinService:
         }
 
         # Sanitize filter view
-        allowed_view = {'overview', 'option'}
-        view = query_params.view if query_params.view in allowed_view else 'overview'
+        allowed_view = {'overview', 'option', 'optionmap'}
+        raw_view = (query_params.view or 'overview').strip().lower()
+        view = raw_view if raw_view in allowed_view else 'overview'
 
         if (view == 'overview') :
             basins_data = await self.repository.select_basins_with_project_count_by_filter(safe_filters)
@@ -93,11 +104,13 @@ class BasinService:
             )
             return basins, meta
         else :
-            # Remove limit and offset if view is option
+            # Remove limit and offset if view is option or optionmap
             safe_filters.pop("limit")
             safe_filters.pop("offset")
             
             basins_data = await self.repository.select_basins_option_by_filter(safe_filters)
+            if view == "optionmap":
+                return [BasinOptionMapResponse.model_validate(basin) for basin in basins_data], None
             return [BasinOptionResponse.model_validate(basin) for basin in basins_data], None
 
     async def show_basin(self, uid: uuid.UUID) -> BasinDetailResponse:

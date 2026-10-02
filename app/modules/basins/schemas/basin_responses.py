@@ -82,3 +82,12 @@ class BasinOptionResponse(BaseModel):
 
     uid: uuid.UUID
     name: str
+
+
+class BasinOptionMapResponse(BasinOptionResponse):
+    country: str
+    region: str
+    area: float = Field(
+        validation_alias = AliasChoices("area_in_m2", "areaInM2", "area"),
+        serialization_alias = "area",
+    )
