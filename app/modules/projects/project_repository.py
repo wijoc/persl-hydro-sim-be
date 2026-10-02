@@ -581,6 +581,7 @@ class ProjectRepository:
         stmt = (
             select(
                 Simulation.uid.label("simulation_uid"),
+                Simulation.name.label("simulation_name"),
                 SimulationMetric.nse,
                 SimulationMetric.rmse,
                 SimulationMetric.pbias,
@@ -611,6 +612,7 @@ class ProjectRepository:
 
             base_item = {
                 "simulation_uid": row.simulation_uid,
+                "simulation_name": row.simulation_name,
                 "method": row.method,
                 "date": date_str,
             }

@@ -147,6 +147,7 @@ class MetricResponse(BaseModel):
     )
 
     simulation_uid: uuid.UUID | None = None
+    simulation_name: str | None = None
     method: str | None = None
     value: Decimal | None = None
     date: str | None = None
