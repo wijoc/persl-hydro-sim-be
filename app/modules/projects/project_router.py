@@ -11,7 +11,13 @@ from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 
 from app.modules.projects.schemas import *
 from app.modules.projects.schemas.project_requests import ProjectFilter, ProjectFilterOptionsRequest
-from app.modules.projects.schemas.project_responses import ProjectResponse, ProjectListResponse, ProjectFilterResponse, ProjectDetailMetricResponse
+from app.modules.projects.schemas.project_responses import (
+    ProjectResponse, 
+    ProjectListResponse, 
+    ProjectOptionResponse, 
+    ProjectFilterResponse, 
+    ProjectDetailMetricResponse
+)
 from app.modules.projects.schemas.project_data import MethodFilter, OutputResolution
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 
@@ -56,7 +62,7 @@ def _get_simulation_service(db: Annotated[AsyncSession, Depends(get_db)]):
 
 @router.get(
     "/", 
-    response_model = ApiResponse[list[ProjectResponse]], 
+    response_model = ApiResponse[list[ProjectResponse] | list[ProjectOptionResponse]], 
     responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,

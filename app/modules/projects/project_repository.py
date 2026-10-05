@@ -252,10 +252,13 @@ class ProjectRepository:
         else:
             stmt = stmt.order_by(asc(order_column), asc(Project.uid))
         
-        offset = filters.get("offset", 0)
-        limit = filters.get("limit", 10)
-        
-        stmt = stmt.offset(offset).limit(limit)
+        offset = filters.get("offset")
+        if offset is not None:
+            stmt = stmt.offset(offset)
+
+        limit = filters.get("limit")
+        if limit is not None:
+            stmt = stmt.limit(limit)
                 
 
         result = await self.db.execute(stmt)
