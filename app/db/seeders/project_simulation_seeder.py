@@ -84,62 +84,50 @@ class ProjectSimulationSeeder:
                 select(BasinParameters).where(BasinParameters.basin_uid == project.basin_uid)
             )
 
-            # 2. Ensure datasets exist: Ciliwung_Daily-2026 and Ciliwung_Projection-2027
-            dataset_daily = await session.scalar(
-                select(Dataset).where(Dataset.name == "Ciliwung_Daily-2026")
+            # retrieve existing dataset for the project
+            dataset = await session.scalar(
+                select(Dataset)
+                .join(DatasetProjectRelation, DatasetProjectRelation.dataset_uid == Dataset.uid)
+                .where(DatasetProjectRelation.project_uid == project.uid)
+                .limit(1)
             )
-            if not dataset_daily:
-                dataset_daily = Dataset(
-                    uid = uuid.uuid7(),
-                    basin_uid = project.basin_uid,
-                    name = "Ciliwung_Daily-2026",
-                    et_source_type = "manual",
-                    input_resolution = "daily",
-                    normalization_mode = "automatic",
-                    start_date = datetime(2026, 1, 1, tzinfo = timezone.utc),
-                    end_date = datetime(2026, 12, 31, tzinfo = timezone.utc),
-                    status = "valid",
-                    created_by = user_uid
+            if not dataset:
+                dataset = await session.scalar(
+                    select(Dataset).where(Dataset.basin_uid == project.basin_uid).limit(1)
                 )
-                session.add(dataset_daily)
-                await session.flush()
+            if not dataset:
+                dataset = await session.scalar(select(Dataset).limit(1))
 
-            dataset_proj = await session.scalar(
-                select(Dataset).where(Dataset.name == "Ciliwung_Projection-2027")
-            )
-            if not dataset_proj:
-                dataset_proj = Dataset(
-                    uid = uuid.uuid7(),
-                    basin_uid = project.basin_uid,
-                    name = "Ciliwung_Projection-2027",
-                    et_source_type = "manual",
-                    input_resolution = "daily",
-                    normalization_mode = "automatic",
-                    start_date = datetime(2027, 1, 1, tzinfo = timezone.utc),
-                    end_date = datetime(2027, 12, 31, tzinfo = timezone.utc),
-                    status = "valid",
-                    created_by = user_uid
-                )
-                session.add(dataset_proj)
-                await session.flush()
+            if not dataset:
+                print("Error: No datasets found. Please run dataset_seeder first.")
+                return
 
-            # Link datasets to parent project if relation does not exist
-            rel_daily = await session.scalar(
+            # ensure parent project relation exists
+            rel_project = await session.scalar(
                 select(DatasetProjectRelation).where(
-                    DatasetProjectRelation.dataset_uid == dataset_daily.uid,
+                    DatasetProjectRelation.dataset_uid == dataset.uid,
                     DatasetProjectRelation.project_uid == project.uid
                 )
             )
-            if not rel_daily:
+            if not rel_project:
                 session.add(
                     DatasetProjectRelation(
                         uid = uuid.uuid7(),
-                        dataset_uid = dataset_daily.uid,
+                        dataset_uid = dataset.uid,
                         project_uid = project.uid,
                         created_by = user_uid
                     )
                 )
                 await session.flush()
+
+            # retrieve scenario dataset if available, otherwise fallback to main dataset
+            dataset_scenario = await session.scalar(
+                select(Dataset)
+                .where(Dataset.basin_uid == project.basin_uid, Dataset.uid != dataset.uid)
+                .limit(1)
+            )
+            if not dataset_scenario:
+                dataset_scenario = dataset
 
             # 3. Create Child Scenario Project (Climate Change 2050)
             child_1_uid = uuid.uuid7()
@@ -221,7 +209,7 @@ class ProjectSimulationSeeder:
             session.add(
                 DatasetProjectRelation(
                     uid = uuid.uuid7(),
-                    dataset_uid = dataset_proj.uid,
+                    dataset_uid = dataset_scenario.uid,
                     project_uid = child_1_uid,
                     created_by = user_uid
                 )
@@ -235,7 +223,7 @@ class ProjectSimulationSeeder:
                 uid = sim_baseline_uid,
                 project_uid = project.uid,
                 calibration_uid = None,
-                dataset_uid = dataset_daily.uid,
+                dataset_uid = dataset.uid,
                 name = "Baseline Simulation",
                 methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
@@ -283,7 +271,7 @@ class ProjectSimulationSeeder:
                 uid = sim_cal_a_uid,
                 project_uid = project.uid,
                 calibration_uid = cal_a_uid,
-                dataset_uid = dataset_daily.uid,
+                dataset_uid = dataset.uid,
                 name = "Cal-A Simulation",
                 methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
@@ -331,7 +319,7 @@ class ProjectSimulationSeeder:
                 uid = sim_cal_b_uid,
                 project_uid = project.uid,
                 calibration_uid = cal_b_uid,
-                dataset_uid = dataset_daily.uid,
+                dataset_uid = dataset.uid,
                 name = "Cal-B Simulation",
                 methods = list(project.methods) if project.methods else ["fj-mock", "nreca"],
                 status = "completed",
@@ -361,7 +349,7 @@ class ProjectSimulationSeeder:
                 uid = sim_child_1_uid,
                 project_uid = child_1_uid,
                 calibration_uid = None,
-                dataset_uid = dataset_proj.uid,
+                dataset_uid = dataset_scenario.uid,
                 name = "CC Simulation",
                 methods = list(child_project_1.methods),
                 status = "running",
@@ -389,7 +377,7 @@ class ProjectSimulationSeeder:
                 uid = sim_child_2_uid,
                 project_uid = child_1_uid,
                 calibration_uid = None,
-                dataset_uid = dataset_proj.uid,
+                dataset_uid = dataset_scenario.uid,
                 name = "CC Simulation",
                 methods = list(child_project_1.methods),
                 status = "pending",
