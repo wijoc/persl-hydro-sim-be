@@ -14,6 +14,8 @@ from app.modules.projects.schemas.project_data import ProjectStatus
 
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.hydrology_service import HydrologyService
+from app.modules.datasets.schemas.dataset_data import DatasetStatus
+from app.core.task_manager import task_manager, WorkerStatus
 
 logger = logging.getLogger(__name__)
 
@@ -38,23 +40,39 @@ class SimulationService:
             logger.error(f"[{project_uid}] Project not found")
             raise ValueError("Project not found")
 
-        # Check if project status is ready
+        # Check if project status is ready or running
         project_status = project.get("status")
-        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value):
+        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.RUNNING, ProjectStatus.RUNNING.value):
             logger.error(f"[{project_uid}] Project is in invalid state: {project_status}")
             raise ValueError("Project is not ready for simulation")
             
-        dataset_uid = project.get("dataset", {}).get("uid") if project.get("dataset") else None
+        dataset = project.get("dataset")
+        dataset_uid = dataset.get("uid") if dataset else None
         if not dataset_uid:
             logger.error(f"[{project_uid}] Project does not have a dataset")
             raise ValueError("Project does not have a dataset")
-        
+
+        # Check if dataset status is normalized
+        dataset_status = dataset.get("status")
+        if dataset_status not in (DatasetStatus.NORMALIZED, DatasetStatus.NORMALIZED.value):
+            logger.error(f"[{project_uid}] Dataset {dataset_uid} is not normalized yet (status: {dataset_status})")
+            raise ValueError(f"Dataset is not normalized yet (status: {dataset_status})")
+
+        # Check if normalized timeseries exist for the project resolution
+        resolution = project.get("resolution")
+        normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(
+            dataset_uid, resolution
+        )
+        if not normalized_datasets:
+            logger.error(f"[{project_uid}] No normalized timeseries found for dataset {dataset_uid} with resolution '{resolution}'")
+            raise ValueError(f"No normalized timeseries found for dataset with resolution '{resolution}'")
+
         # Get timeseries
         timeseries_list = await self.dataset_repository.get_timeseries_by_dataset_uid(dataset_uid)
         if not timeseries_list:
             logger.error(f"[{project_uid}] No timeseries found for dataset {dataset_uid}")
             raise ValueError("No timeseries found")
-            
+
         return project, dataset_uid
 
     async def generate_simulation(self, project_uid: uuid.UUID) -> uuid.UUID:
@@ -92,10 +110,23 @@ class SimulationService:
         simulation_uid = None
 
         if simulations:
-            # if one of it's row status is running -> skip
-            if any(sim.status == SimulationStatus.RUNNING.value for sim in simulations):
-                logger.info(f"[{project_uid}] Simulation is already running, skipping.")
-                return None
+            # if one of it's row status is running -> check if actively running in TaskManager
+            running_sims = [sim for sim in simulations if sim.status == SimulationStatus.RUNNING.value]
+            if running_sims:
+                active_job = task_manager.get_active_job_by_target(project_uid)
+                if active_job and active_job.status in (WorkerStatus.RUNNING, WorkerStatus.PAUSED):
+                    logger.info(f"[{project_uid}] Simulation is already running, skipping.")
+                    return None
+                # Stale running state from previous process failure, mark as failed to recover
+                logger.info(f"[{project_uid}] Stale running simulation found without active worker, recovering.")
+                for sim in running_sims:
+                    await self.simulation_repository.update(
+                        sim.uid,
+                        status = SimulationStatus.FAILED,
+                        error = "Previous run was interrupted"
+                    )
+                # Re-fetch simulations after recovery
+                simulations = await self.simulation_repository.select_simulations_by_project_uid(project_uid)
 
             # if one of it's row status is completed
             if any(sim.status == SimulationStatus.COMPLETED.value for sim in simulations):
@@ -128,6 +159,9 @@ class SimulationService:
         if not simulation:
             logger.error(f"[{project_uid}] Simulation {simulation_uid} not found to update status")
             return None
+
+        # Set project status to running
+        await self.project_repository.update(project_uid, status = ProjectStatus.RUNNING.value)
 
         try:
             # Checkpoint: yield to event loop, wait if paused, or raise CancelledError if stopped
@@ -182,6 +216,12 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = None
             )
+
+            # Set project status to completed
+            await self.project_repository.update(
+                project_uid,
+                status = ProjectStatus.COMPLETED.value
+            )
             
             logger.info(f"[{project_uid}] Successfully completed simulation {simulation.uid}.")
             
@@ -194,6 +234,10 @@ class SimulationService:
                 status = SimulationStatus.FAILED,
                 completed_at = datetime.now(timezone.utc),
                 error = "Simulation stopped by user"
+            )
+            await self.project_repository.update(
+                project_uid,
+                status = ProjectStatus.FAILED.value
             )
             
             raise
@@ -208,6 +252,10 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = error_message
             )
+            await self.project_repository.update(
+                project_uid,
+                status = ProjectStatus.FAILED.value
+            )
             
             raise e
 
@@ -217,11 +265,13 @@ class SimulationService:
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Project not found")
 
         project_status = project.get("status")
-        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value):
+        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
             raise HTTPException(
                 status_code = status.HTTP_400_BAD_REQUEST, 
                 detail = "Project is not ready for simulation"
             )
+        if project_status in (ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
+            await self.project_repository.update(project_uid, status = ProjectStatus.READY.value)
 
         dataset_uid = project.get("dataset", {}).get("uid") if project.get("dataset") else None
         if not dataset_uid:
@@ -266,4 +316,31 @@ class SimulationService:
             return
 
         for project in projects:
+            # Check if project's dataset is normalized before queuing
+            project_detail = await self.project_repository.get_by_uid(project.uid)
+            if not project_detail:
+                continue
+
+            dataset_info = project_detail.get("dataset")
+            if not dataset_info or dataset_info.get("status") not in (DatasetStatus.NORMALIZED, DatasetStatus.NORMALIZED.value):
+                continue
+
+            # Check if normalized data exists for the project's resolution
+            resolution = project_detail.get("resolution")
+            normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(
+                dataset_info.get("uid"), resolution
+            )
+            if not normalized_datasets:
+                continue
+
+            # Check existing simulations for this project
+            simulations = await self.simulation_repository.select_simulations_by_project_uid(project.uid)
+            if simulations:
+                # If simulation is already running or completed, skip automatic run
+                if any(sim.status in (SimulationStatus.RUNNING.value, SimulationStatus.COMPLETED.value) for sim in simulations):
+                    continue
+                # No simulation is completed and none is running; only auto-run if scheduled
+                if simulations[0].status != SimulationStatus.SCHEDULED.value:
+                    continue
+
             background_tasks.add_task(self.run_simulation, project.uid)

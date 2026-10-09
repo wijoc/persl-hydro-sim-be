@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.db.database import async_session
 from app.models.dataset import Dataset
 from app.models.dataset_time_series import DatasetTimeSeries
+from app.modules.datasets.schemas.dataset_data import ETSource
 
 DATA_DIR = Path(__file__).resolve().parent / "fixtures" / "timeseries"
 
@@ -30,6 +31,7 @@ async def seed_dataset_timeseries() -> None:
 
         now = datetime.now(timezone.utc)
         timeseries: list[DatasetTimeSeries] = []
+        datasets_with_missing_evapo: set[uuid.UUID] = set()
 
         for year in sorted(dataset_by_year.keys()):
             dataset_target = dataset_by_year.get(year)
@@ -44,10 +46,14 @@ async def seed_dataset_timeseries() -> None:
             with open(file_path, "r", encoding="utf-8") as f:
                 rows = json.load(f)
 
+            year_has_missing_evapo = False
+
             for row in rows:
                 if len(row) == 10 or year == 2001:
                     date_str, period_idx, rainy_days, rainfall, discharge, temp_avg, hum_avg, wind_avg, sun_avg, wind_height = row[:10]
                     evapo = row[10] if len(row) > 10 else None
+                    if evapo is None or str(evapo).strip() == "":
+                        year_has_missing_evapo = True
                     ts = DatasetTimeSeries(
                         uid = uuid.uuid7(),
                         dataset_uid = dataset_target.uid,
@@ -91,6 +97,9 @@ async def seed_dataset_timeseries() -> None:
                         sh_min, sh_max, sh_avg, w_height
                     ) = row
 
+                    if evapo is None or str(evapo).strip() == "":
+                        year_has_missing_evapo = True
+
                     ts = DatasetTimeSeries(
                         uid = uuid.uuid7(),
                         dataset_uid = dataset_target.uid,
@@ -127,12 +136,34 @@ async def seed_dataset_timeseries() -> None:
                     )
                 timeseries.append(ts)
 
+            if year_has_missing_evapo:
+                datasets_with_missing_evapo.add(dataset_target.uid)
+
         if timeseries:
             # Insert in chunks of 1000 to optimize batch insert performance
             chunk_size = 1000
             for i in range(0, len(timeseries), chunk_size):
                 session.add_all(timeseries[i:i + chunk_size])
                 await session.flush()
+            
+            # Update datasets status to 'valid' so they can be processed
+            from sqlalchemy import update
+            updated_dataset_uids = list({ts.dataset_uid for ts in timeseries})
+            if updated_dataset_uids:
+                await session.execute(
+                    update(Dataset)
+                    .where(Dataset.uid.in_(updated_dataset_uids))
+                    .values(status="valid")
+                )
+
+            # Update et_source_type to penman-montheit if evapotranspiration data is null or empty
+            if datasets_with_missing_evapo:
+                await session.execute(
+                    update(Dataset)
+                    .where(Dataset.uid.in_(datasets_with_missing_evapo))
+                    .values(et_source_type = ETSource.PENMAN.value)
+                )
+
             await session.commit()
             print(f"Dataset timeseries seeded successfully with {len(timeseries)} records.")
         else:

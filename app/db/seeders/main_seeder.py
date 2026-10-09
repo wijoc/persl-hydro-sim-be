@@ -30,8 +30,8 @@ async def main() -> None:
     print("\n--- 6/7: Running project_seeder ---")
     await seed_projects()
 
-    print("\n--- 7/7: Running project_simulation_seeder ---")
-    await seed_project_simulations()
+    # print("\n--- 7/7: Running project_simulation_seeder ---")
+    # await seed_project_simulations()
     
     print("\nAll specified seeders executed successfully.")
 

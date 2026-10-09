@@ -44,9 +44,7 @@ class HydrologyService:
             raise Exception("Project not found")
 
         project_status = project.get("status") if isinstance(project, dict) else project.status
-        if project_status in (ProjectStatus.RUNNING, ProjectStatus.RUNNING.value):
-            raise Exception("Project is already running")
-        elif project_status not in (ProjectStatus.READY, ProjectStatus.READY.value):
+        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.RUNNING, ProjectStatus.RUNNING.value):
             raise Exception("Project is not ready to run")
 
         dataset_uid = project.get("dataset", {}).get("uid") if isinstance(project, dict) and project.get("dataset") else getattr(project, "dataset_uid", None)
@@ -54,6 +52,8 @@ class HydrologyService:
 
         # Get normalized dataset by dataset uid and project resolution 
         normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(dataset_uid, resolution)
+        if not normalized_datasets:
+            raise Exception(f"No normalized dataset found for dataset {dataset_uid} with resolution '{resolution}'. Please ensure dataset normalization has completed.")
 
         methods = project.get("methods") if isinstance(project, dict) else getattr(project, "methods", None)
         # Check project simulation results
@@ -406,22 +406,24 @@ class HydrologyService:
         return getattr(data, field_name, default)
 
     """ Check if the method name contain or is NRECA. """
-    def _is_nreca(self, method_name: str) -> bool:
-        cleaned_name = str(method_name).lower().replace(" ", "").replace("-", "").replace("_", "")
-        return cleaned_name == "nreca"
+    def _is_nreca(self, method_name: object) -> bool:
+        val = getattr(method_name, "value", method_name)
+        cleaned_name = str(val).lower().replace(" ", "").replace("-", "").replace("_", "")
+        return cleaned_name == "nreca" or "nreca" in cleaned_name
 
     """ Check if the method name contain or is FJ Mock. """
-    def _is_fj_mock(self, method_name: str) -> bool:
-        cleaned_name = str(method_name).lower().replace(" ", "").replace("-", "").replace("_", "")
-        return cleaned_name in ("fjmock", "mock")
+    def _is_fj_mock(self, method_name: object) -> bool:
+        val = getattr(method_name, "value", method_name)
+        cleaned_name = str(val).lower().replace(" ", "").replace("-", "").replace("_", "")
+        return cleaned_name in ("fjmock", "mock") or "fjmock" in cleaned_name
 
     """ Find the matching key in the in-memory results dictionary. """
-    def _find_method_key(self, in_memory_results: dict, method_type: str) -> str | None:
+    def _find_method_key(self, in_memory_results: dict, method_type: str) -> object | None:
         for key in in_memory_results.keys():
             if method_type == "nreca" and self._is_nreca(key):
-                return str(key)
+                return key
             if method_type == "fj-mock" and self._is_fj_mock(key):
-                return str(key)
+                return key
         return None
 
     """ Extract total discharge values from calculation results data. Supports nested dictionary structure or list of records. """
@@ -573,7 +575,9 @@ class HydrologyService:
                 observed_discharge_dataset = observed_discharge_dataset
             )
             if not obs_nreca or not sim_nreca:
-                raise Exception("No discharge data found for nreca simulation")
+                if not sim_nreca:
+                    raise Exception("No simulated discharge data found for nreca simulation")
+                raise Exception("No observed discharge data found for nreca simulation")
 
             regression_metric_results[MethodFilter.NRECA.value] = {
                 "nse": await self.calc_nse(obs_nreca, sim_nreca),
@@ -591,7 +595,9 @@ class HydrologyService:
                 observed_discharge_dataset = observed_discharge_dataset
             )
             if not obs_fj or not sim_fj:
-                raise Exception("No discharge data found for fj-mock simulation")
+                if not sim_fj:
+                    raise Exception("No simulated discharge data found for fj-mock simulation")
+                raise Exception("No observed discharge data found for fj-mock simulation")
 
             regression_metric_results[MethodFilter.FJ_MOCK.value] = {
                 "nse": await self.calc_nse(obs_fj, sim_fj),

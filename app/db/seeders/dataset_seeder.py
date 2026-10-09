@@ -2,11 +2,35 @@ import asyncio
 from datetime import datetime, timezone
 import uuid
 
+import json
+from pathlib import Path
 from sqlalchemy import select
 
 from app.db.database import async_session
 from app.models.basin import Basin
 from app.models.dataset import Dataset
+from app.modules.datasets.schemas.dataset_data import ETSource
+
+DATA_DIR = Path(__file__).resolve().parent / "fixtures" / "timeseries"
+
+
+def _get_et_source_type_for_year(year: int) -> str:
+    file_path = DATA_DIR / f"{year}.json"
+    if file_path.exists():
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                rows = json.load(f)
+            has_evapo = any(
+                (len(r) > 10 and r[10] is not None and str(r[10]).strip() != "")
+                if len(r) == 10 or year == 2001
+                else (len(r) > 5 and r[5] is not None and str(r[5]).strip() != "")
+                for r in rows
+            )
+            if not has_evapo:
+                return ETSource.PENMAN.value
+        except Exception:
+            pass
+    return ETSource.MANUAL.value
 
 
 def _get_basin_uid_for_year(year: int, basin_uids: list[uuid.UUID]) -> uuid.UUID:
@@ -43,23 +67,30 @@ async def seed_datasets() -> None:
         for year in range(2001, 2016):
             name = f"Sample Dataset {year}"
             target_basin_uid = _get_basin_uid_for_year(year, basin_uids)
+            target_et_source = _get_et_source_type_for_year(year)
 
             if name in existing_datasets:
                 d = existing_datasets[name]
+                changed = False
                 if d.basin_uid != target_basin_uid:
                     d.basin_uid = target_basin_uid
+                    changed = True
+                if d.et_source_type != target_et_source:
+                    d.et_source_type = target_et_source
+                    changed = True
+                if changed:
                     datasets_to_update.append(d)
             else:
                 d = Dataset(
                     uid = uuid.uuid7(),
                     basin_uid = target_basin_uid,
                     name = name,
-                    et_source_type = "manual",
+                    et_source_type = target_et_source,
                     input_resolution = "daily",
                     normalization_mode = "automatic",
                     start_date = datetime(year, 1, 1, tzinfo = timezone.utc),
                     end_date = datetime(year, 12, 31, tzinfo = timezone.utc),
-                    status = "valid"
+                    status = "draft"
                 )
                 datasets_to_insert.append(d)
 
