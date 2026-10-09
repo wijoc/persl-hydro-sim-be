@@ -278,9 +278,10 @@ class EvapotranspirationService :
         # get u2 from pre-processor data (u2)
         windspeed_logarithmic_scalling = Decimal(str(pre_processor_data['windspeed_logarithmic_scalling']))
         
-        # Calculate evapotranspiration potential (ETo)
-        numerator = (Decimal('0.408') * delta * (net_radiation - soil_heat_flux_density) + gamma * (Decimal(900) / (temperature + Decimal(273))))
-        denominator = (delta + gamma * (windspeed_logarithmic_scalling + Decimal('0.33')))
+        # Calculate evapotranspiration potential (ETo) using standard FAO-56 / SNI 7745:2012
+        vapor_pressure_deficit = max(Decimal(0), saturation_vapor_pressure - actual_vapor_pressure)
+        numerator = (Decimal('0.408') * delta * (net_radiation - soil_heat_flux_density) + gamma * (Decimal(900) / (temperature + Decimal(273))) * windspeed_logarithmic_scalling * vapor_pressure_deficit)
+        denominator = (delta + gamma * (Decimal(1) + Decimal('0.34') * windspeed_logarithmic_scalling))
         evapotranspiration_potential = numerator / denominator
         
         return evapotranspiration_potential
@@ -542,8 +543,10 @@ class EvapotranspirationService :
         if wind_speed_height <= Decimal('0.08'):
             wind_speed_height = Decimal(2)
         
-        # Calculate wind speed logarithmic scalling
-        wind_speed_logarithmic_scalling = (wind_speed * Decimal('4.87')) / (Decimal('67.8') * wind_speed_height - Decimal('5.42'))
+        # Calculate wind speed logarithmic scalling with ln() as in FAO-56 Eq. 47
+        denom_arg = float(Decimal('67.8') * wind_speed_height - Decimal('5.42'))
+        denom_log = math.log(max(1.0, denom_arg))
+        wind_speed_logarithmic_scalling = (wind_speed * Decimal('4.87')) / Decimal(str(round(denom_log, 6)))
 
         return wind_speed_logarithmic_scalling
         
@@ -564,7 +567,10 @@ class EvapotranspirationService :
         # a, b = angstrom regression constant
         
         # Calculate solar radiation
-        solar_radiation = (regression_constant['a'] + regression_constant['b'] * Decimal(str(fraction))) * Decimal(str(extraterrestrial_radiation))
+        fraction_dec = Decimal(str(fraction))
+        # Ensure fraction (n/N) is a ratio in range [0, 1]. If passed as percentage (e.g. 34.12%), scale by 100
+        ratio = (fraction_dec / Decimal(100)) if fraction_dec > Decimal(1) else fraction_dec
+        solar_radiation = (regression_constant['a'] + regression_constant['b'] * ratio) * Decimal(str(extraterrestrial_radiation))
         
         return solar_radiation
         
@@ -607,19 +613,22 @@ class EvapotranspirationService :
 
             # convert sunlight fraction
             sunlight_fraction = self.convert_sunlight_fraction(solar_radiation, extraterrestrial_radiation)
+            # Store as percentage (0 - 100%) consistent with BMKG/database convention
+            if sunlight_fraction <= Decimal(1):
+                sunlight_fraction = sunlight_fraction * Decimal(100)
         else :            
             # get both sunshine hours and sunlight fraction
             fraction = Decimal(0)
             if sun_shine_hours is not None:
                 if sunlight_fraction is None:
                     fraction = (sun_shine_hours / maximum_day_length) if maximum_day_length > Decimal(0) else Decimal(0)
-                    sunlight_fraction = fraction
+                    sunlight_fraction = fraction * Decimal(100)
                 else:
-                    fraction = sunlight_fraction
+                    fraction = (sunlight_fraction / Decimal(100)) if sunlight_fraction > Decimal(1) else sunlight_fraction
             else:
                 if sunlight_fraction is not None:
-                    fraction = sunlight_fraction
-                    sun_shine_hours = sunlight_fraction * maximum_day_length
+                    fraction = (sunlight_fraction / Decimal(100)) if sunlight_fraction > Decimal(1) else sunlight_fraction
+                    sun_shine_hours = fraction * maximum_day_length
                 else:
                     sun_shine_hours = Decimal(0)
                     sunlight_fraction = Decimal(0)
@@ -640,6 +649,8 @@ class EvapotranspirationService :
 
         # Compute the fraction first
         fraction = float(self.convert_sunlight_fraction(solar_radiation, extraterrestrial_radiation, regression_constant['as'], regression_constant['bs']))
+        if fraction > 1.0:
+            fraction = fraction / 100.0
         
         # Scale by maximum daylight duration (N)
         sunshine_hours_n = fraction * float(max_daylight_hours_N)
