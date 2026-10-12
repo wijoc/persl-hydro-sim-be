@@ -42,7 +42,7 @@ class SimulationService:
 
         # Check if project status is ready or running
         project_status = project.get("status")
-        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.RUNNING, ProjectStatus.RUNNING.value):
+        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.RUNNING, ProjectStatus.RUNNING.value, ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
             logger.error(f"[{project_uid}] Project is in invalid state: {project_status}")
             raise ValueError("Project is not ready for simulation")
             
@@ -138,6 +138,9 @@ class SimulationService:
                     if latest_sim.status == SimulationStatus.COMPLETED.value:
                         logger.info(f"[{project_uid}] Latest simulation completed, generating new simulation...")
                         simulation_uid = await self.generate_simulation(project_uid)
+                    elif latest_sim.status in (SimulationStatus.SCHEDULED.value, SimulationStatus.FAILED.value):
+                        logger.info(f"[{project_uid}] Re-running {latest_sim.status} simulation {latest_sim.uid}...")
+                        simulation_uid = latest_sim.uid
                     else:  # status is not completed
                         logger.info(f"[{project_uid}] Latest simulation status is {latest_sim.status} (not completed), skipping.")
                         return None

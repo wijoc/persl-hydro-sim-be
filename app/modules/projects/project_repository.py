@@ -292,6 +292,7 @@ class ProjectRepository:
                 Basin.name.label("basin_name"),
                 Basin.country.label("basin_country"),
                 Basin.status.label("basin_status"),
+                Basin.area_in_m2.label("basin_area_in_m2"),
                 ProjectBasinParameter.infiltration_coefficient,
                 ProjectBasinParameter.runoff_coefficient,
                 ProjectBasinParameter.soil_moisture_capacity_mm.label("soil_moisture_capacity"),
@@ -340,6 +341,7 @@ class ProjectRepository:
                 "name": row.basin_name,
                 "country": row.basin_country,
                 "status": row.basin_status,
+                "area_in_m2": row.basin_area_in_m2,
             }
         else:
             project_dict["basin"] = None
@@ -348,19 +350,22 @@ class ProjectRepository:
         from decimal import Decimal # Only import for this function
 
         method_params_stmt = select(ProjectMethodParameter).where(
-            ProjectMethodParameter.project_uid == project_obj.uid,
-            ProjectMethodParameter.parameter_key.in_(["initial_soil_moisture", "initial_groundwater_storage"])
+            ProjectMethodParameter.project_uid == project_obj.uid
         )
         method_params_result = await self.db.execute(method_params_stmt)
         method_params = method_params_result.scalars().all()
-        
+
         initial_soil_moisture = Decimal(0)
         initial_groundwater_storage = Decimal(0)
+        # Method specific parameters, e.g. {"fj-mock": {"groundwater_recession_coeff": 0.85}, "nreca": {"psub": 0.5}}
+        method_parameters: dict[str, dict[str, Decimal]] = {}
         for p in method_params:
+            method_parameters.setdefault(p.method_name, {})[p.parameter_key] = p.parameter_value
             if p.parameter_key == "initial_soil_moisture":
                 initial_soil_moisture = p.parameter_value
             elif p.parameter_key == "initial_groundwater_storage":
                 initial_groundwater_storage = p.parameter_value
+        project_dict["method_parameters"] = method_parameters
 
         project_dict["parameters"] = {
             "infiltration_coefficient": row.infiltration_coefficient,

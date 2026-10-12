@@ -953,7 +953,7 @@ class EvapotranspirationService :
                         aggregate_data[m_key][p_idx]["observed_discharge_sum"] / Decimal(str(observed_discharge_count))
                     )
                 else:
-                    aggregate_data[m_key][p_idx]["observed_discharge_avg"] = Decimal(0)
+                    aggregate_data[m_key][p_idx]["observed_discharge_avg"] = None
 
         # Calculate average rainfall and total_days in annual_aggregate_data
         annual_aggregate_data["rainfall"] = Decimal(0)
@@ -983,7 +983,7 @@ class EvapotranspirationService :
             if annual_aggregate_data[f"{f}_count"] > 0:
                 annual_aggregate_data[f"{f}_avg"] = annual_aggregate_data[f"{f}_sum"] / Decimal(str(annual_aggregate_data[f"{f}_count"]))
             else:
-                annual_aggregate_data[f"{f}_avg"] = Decimal(0)
+                annual_aggregate_data[f"{f}_avg"] = Decimal(0) if f != "observed_discharge" else None
         
         return aggregate_data, annual_aggregate_data
     

@@ -44,7 +44,13 @@ class HydrologyService:
             raise Exception("Project not found")
 
         project_status = project.get("status") if isinstance(project, dict) else project.status
-        if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.RUNNING, ProjectStatus.RUNNING.value):
+        allowed_statuses = (
+            ProjectStatus.READY, ProjectStatus.READY.value,
+            ProjectStatus.RUNNING, ProjectStatus.RUNNING.value,
+            ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value,
+            ProjectStatus.DRAFT, ProjectStatus.DRAFT.value,
+        )
+        if project_status not in allowed_statuses:
             raise Exception("Project is not ready to run")
 
         dataset_uid = project.get("dataset", {}).get("uid") if isinstance(project, dict) and project.get("dataset") else getattr(project, "dataset_uid", None)
@@ -85,35 +91,44 @@ class HydrologyService:
                 for k, v in project.get("parameters", {}).items()
             }
         }
+        # Groundwater recession constant (K), use method parameter if set, fallback to runoff coefficient
         if "groudwater_storage_coefficient" not in project["parameters"]:
-            project["parameters"]["groudwater_storage_coefficient"] = project["parameters"].get("runoff_coefficient", 0.0)
+            project["parameters"]["groudwater_storage_coefficient"] = self._get_method_parameter(
+                project, "fj-mock", "groundwater_recession_coeff", project["parameters"].get("runoff_coefficient", 0.0)
+            )
+        recession_constant = project["parameters"]["groudwater_storage_coefficient"]
+        initial_soil_moisture = self._get_method_parameter(project, "fj-mock", "initial_soil_moisture", project['parameters']['initial_soil_moisture'])
+        initial_groundwater_storage = self._get_method_parameter(project, "fj-mock", "initial_groundwater_storage", project['parameters']['initial_groundwater_storage'])
+        basin_area = self._get_basin_area_in_km2(project)
 
         # Loop dataset and run water balance calculation
+        previous_ss = initial_soil_moisture
+        previous_gs = initial_groundwater_storage
         for index, normalized_dataset in normalized_datasets:
             # get initial soil moisture storage
             if index < 1:
-                previous_ss = project['parameters']['initial_soil_moisture']
-
-            # get initial groundwater storage ledger
-            previous_gs = 0
-            if index < 1:
-                previous_gs = project['parameters']['initial_groundwater_storage']
+                previous_ss = initial_soil_moisture
+                previous_gs = initial_groundwater_storage
 
             # set data record for current index 
             start_soil_moisture = previous_ss
             start_groundwater_storage = previous_gs
 
-            # Limited Evapotranspiration (ETa)
+            # Limited Evapotranspiration (ETa), KP-01 / Mock (1973)
             # Formula : 
-            # ETa = ETo * (1 - m * (1 - n))
+            # dE / ETo = (m / 20) * (18 - n)
+            # ETa = ETo - dE
             # where :
-            # ETo = Potential evapotranspiration (mm/day)
-            # m = Exposed surface factor
-            # n = Sun Shine hours
+            # ETo = Potential evapotranspiration (mm/period)
+            # m = Exposed surface factor (%), 0 - 50 %
+            # n = Number of rainy days in a month (rainy days in a shorter period are scaled to monthly equivalent)
+            # Previous sunshine based formula : ETa = ETo * (1 - m * (1 - relative sunshine))
             evapotraspiration_potensial = float(normalized_dataset['evapotranspiration_in_mm'] or 0)
-            sun_shine_hours = float(normalized_dataset['sun_shine_hours'] or 0)
             exposed_surface_factor = float(project['parameters'].get('exposed_surface_factor', 0) or 0)
-            evapotranspiration_actual = evapotraspiration_potensial * (1 - exposed_surface_factor * (1 - sun_shine_hours))
+            exposed_surface_percentage = exposed_surface_factor * 100.0 if exposed_surface_factor <= 1.0 else exposed_surface_factor
+            monthly_rainy_days = float(normalized_dataset['raindays'] or 0) * 30.0 / float(normalized_dataset['total_days'] or 30)
+            evapotranspiration_ratio = (exposed_surface_percentage / 20.0) * (18.0 - monthly_rainy_days) / 100.0
+            evapotranspiration_actual = evapotraspiration_potensial - (evapotraspiration_potensial * evapotranspiration_ratio)
             
             # Water Surplus (WS) and DeltaSS
             # Formula : 
@@ -151,8 +166,12 @@ class HydrologyService:
                 infiltration_coefficient = float(project['parameters'].get('infiltration_coefficient') or project['parameters'].get('infiltration_coefficitent') or 0)
                 drawdown = (1 - normalized_dataset['raindays']/normalized_dataset['total_days']) * infiltration_coefficient
 
-                # update the current_ss
-                current_ss = previous_ss * (1 - drawdown)
+                # update the current_ss, KP-01 / Mock (1973)
+                # Formula :
+                # SMS = SMS_n-1 + (P - ETa)
+                # drawdown above is kept for reporting only
+                # Previous drawdown based formula : SMS = SMS_n-1 * (1 - d)
+                current_ss = max(0.0, previous_ss + net_input)
 
                 # calculate deltaSS
                 delta_ss = current_ss - previous_ss
@@ -177,13 +196,10 @@ class HydrologyService:
             # Formula : 
             # GSn = (K * GSn-1) + 0.5 * (1 + K) * Infiltration
             # where : 
-            # K = Groundwater recession factor or Runoff coefficient
+            # K = Groundwater recession constant (groundwater_recession_coeff, fallback to runoff coefficient)
             # GS_n-1 = Previous groundwater storage
             # Infiltration = Infiltration (mm/day)
-            groundwater_storage = (project['parameters']['runoff_coefficient'] * previous_gs) + 0.5 * (1 + project['parameters']['groudwater_storage_coefficient']) * infiltration
-            
-            # set current gs as previous_gs
-            previous_gs = groundwater_storage
+            groundwater_storage = (recession_constant * previous_gs) + 0.5 * (1 + recession_constant) * infiltration
 
             # Base Flow (BF)
             # Formula :
@@ -191,7 +207,11 @@ class HydrologyService:
             # where :
             # K = Groundwater recession factor or Runoff coefficient
             # GS_n-1 = Previous groundwater storage
-            base_flow = 0.5 * (1 + project['parameters']['runoff_coefficient']) * groundwater_storage
+            delta_groundwater_storage = groundwater_storage - previous_gs
+            base_flow = max(0.0, infiltration - delta_groundwater_storage)
+
+            # set current gs as previous_gs
+            previous_gs = groundwater_storage
 
             # Total Discharge (Q) - River Flow
             # Formula :
@@ -205,9 +225,8 @@ class HydrologyService:
             # Formula : 
             # DFQ = (Q X Basin Area in km2) / 86.4 * D
             # where
-            # Q = Total Discharge (m3/s)
+            # Q = Total Discharge (mm/period)
             # D = number of days in the period
-            basin_area = float(project['parameters'].get('basin_area_in_km2', 100.0) or 100.0)
             dependable_flow = (total_discharge * basin_area) / (86.4 * normalized_dataset['total_days'])
 
             # push to list
@@ -251,16 +270,21 @@ class HydrologyService:
         dataset_uid = project.get("dataset", {}).get("uid") if isinstance(project, dict) and project.get("dataset") else getattr(project, "dataset_uid", None)
         annual_normalized_dataset = await self.dataset_repository.get_annual_normalized_by_dataset_id_and_resolution(dataset_uid, 'annual')
 
+        # NRECA method parameters, fallback to basin parameters
+        psub = self._get_method_parameter(project, "nreca", "psub", project['parameters']['infiltration_coefficient'])
+        nominal_capacity = self._get_method_parameter(project, "nreca", "nominal_capacity", project['parameters']['soil_moisture_capacity'])
+        initial_soil_moisture = self._get_method_parameter(project, "nreca", "initial_soil_moisture", project['parameters']['initial_soil_moisture'])
+        initial_groundwater_storage = self._get_method_parameter(project, "nreca", "initial_groundwater_storage", project['parameters']['initial_groundwater_storage'])
+        basin_area = self._get_basin_area_in_km2(project)
+
         # Loop dataset and run water balance calculation
+        previous_ss = initial_soil_moisture
+        previous_gs = initial_groundwater_storage
         for index, normalized_dataset in normalized_datasets:
             # get initial soil moisture storage
             if index < 1:
-                previous_ss = project['parameters']['initial_soil_moisture']
-
-            # get initial groundwater storage ledger
-            previous_gs = 0
-            if index < 1:
-                previous_gs = project['parameters']['initial_groundwater_storage']
+                previous_ss = initial_soil_moisture
+                previous_gs = initial_groundwater_storage
 
             # set data record for current index 
             start_soil_moisture = previous_ss
@@ -268,15 +292,15 @@ class HydrologyService:
 
             # Calculate NOMINAL
             # Formula : 
-            # if SMC == empty : NOMINAL = 100 - (c * Annual Rainfall)
+            # if SMC == empty : NOMINAL = 100 + (c * Annual Rainfall)
             # where 
             # c = runoff coefficient
             # TODO: Set c as basin parameters
             c = 0.2
-            if not project['parameters']['soil_moisture_capacity'] or (project['parameters']['soil_moisture_capacity'] == 0):
-                nominal = 100 - (c * annual_normalized_dataset['rainfall_in_mm'])
+            if not nominal_capacity or (nominal_capacity == 0):
+                nominal = 100 + (c * annual_normalized_dataset['rainfall_in_mm'])
             else:
-                nominal = project['parameters']['soil_moisture_capacity']
+                nominal = nominal_capacity
 
             # Calculate Moisture Ratio (MR)
             # Formula :
@@ -309,34 +333,37 @@ class HydrologyService:
             
             # Excess Moisture Ratio (E)
             # Formula : 
-            # E = 0.5 * (1 - tanh(MR - 1 / 0.52))
-            excess_moisture_ratio = 0.5 * (1 - math.tanh((moisture_ratio - 1) / 0.52))
+            # E = 0.5 * (1 + tanh((MR - 1) / 0.52))
+            # E rises toward 1 as storage exceeds NOMINAL (Crawford & Thurin, 1981)
+            excess_moisture_ratio = 0.5 * (1 + math.tanh((moisture_ratio - 1) / 0.52))
 
             # Water Excess 
             # Formula : 
             # water_excess = E * water_balance
-            water_excess = excess_moisture_ratio * water_balance
+            water_excess = max(0.0, excess_moisture_ratio * water_balance) if water_balance > 0 else 0.0
             
             # Delta Soil Moisture 
             # Formula : 
-            # delta_ss = water_excess - water_balance
-            delta_soil_moisture = water_excess - water_balance
-            current_ss = previous_ss + delta_soil_moisture
+            # delta_ss = water_balance - water_excess
+            # Storage is not capped at NOMINAL, MR > 1 is valid in NRECA
+            delta_soil_moisture = water_balance - water_excess
+            current_ss = max(0.0, previous_ss + delta_soil_moisture)
+            delta_soil_moisture = current_ss - previous_ss
 
             # set current ss as previous_ss
             previous_ss = current_ss
 
             # Direct Surface Flow (DF)
             # Formula : 
-            # DF = water_excess * PSUB
+            # DF = water_excess * (1 - PSUB)
             # where : 
-            # PSUB = infiltration coefficient
-            direct_surface_flow = water_excess * project['parameters']['infiltration_coefficient']
+            # PSUB = fraction of excess going to subsurface (psub, fallback to infiltration coefficient)
+            direct_surface_flow = water_excess * (1 - psub)
 
             # Aquifier Recharge (RECH)
             # Formula :
-            # RECH = Water_excess * (1 - PSUB)
-            recharge = water_excess * (1 - project['parameters']['infiltration_coefficient'])
+            # RECH = Water_excess * PSUB
+            recharge = water_excess * psub
 
             # Accumulated Aquifier Balance / Groundwater Storage (GGWSt)
             # Formula :
@@ -352,7 +379,7 @@ class HydrologyService:
             # Finalize Aquifer State Storage (GWS_end)
             # Formula : 
             # GWS_end = GWSt - GWF
-            groundwater_storage_end = groundwater_storage - groundwater_flow
+            groundwater_storage_end = max(0.0, groundwater_storage - groundwater_flow)
 
             # set gws_end gs as previous_gs
             previous_gs = groundwater_storage_end
@@ -366,9 +393,8 @@ class HydrologyService:
             # Formula : 
             # DFQ = (Q X Basin Area in km2) / 86.4 * D
             # where
-            # Q = Total Discharge (m3/s)
+            # Q = Total Discharge (mm/period)
             # D = number of days in the period
-            basin_area = float(project['parameters'].get('basin_area_in_km2', 100.0) or 100.0)
             dependable_flow = (total_discharge * basin_area) / (86.4 * normalized_dataset['total_days'])
             
 
@@ -399,6 +425,25 @@ class HydrologyService:
             
         return nreca_results
             
+    """ Get a method specific parameter (project_method_parameters) as float, or the default when not set. """
+    def _get_method_parameter(self, project: dict, method_name: str, parameter_key: str, default: float) -> float:
+        method_parameters = project.get("method_parameters") or {}
+        value = (method_parameters.get(method_name) or {}).get(parameter_key)
+        return float(value) if value is not None else default
+
+    """ Get basin area in km2. Basin area is stored in m2, 1 km2 = 1,000,000 m2. """
+    def _get_basin_area_in_km2(self, project: dict) -> float:
+        basin_area = float(project.get('parameters', {}).get('basin_area_in_km2') or 0.0)
+        if basin_area > 0:
+            return basin_area
+
+        basin_info = project.get('basin') or {}
+        area_in_m2 = float(basin_info.get('area_in_m2') or 0.0) if isinstance(basin_info, dict) else 0.0
+        if area_in_m2 <= 0:
+            raise Exception("Basin area is not set, dependable flow cannot be calculated")
+
+        return area_in_m2 / 1_000_000.0
+
     """ Get a value from a dictionary or an object attribute. """
     def _get_field(self, data: object, field_name: str, default: object = None) -> object:
         if isinstance(data, dict):
@@ -439,7 +484,10 @@ class HydrologyService:
                 if isinstance(periods, dict):
                     for _period_key, record in periods.items():
                         if isinstance(record, dict):
-                            simulated_values.append(float(record.get("total_discharge") or 0.0))
+                            val = record.get("dependable_flow")
+                            if val is None:
+                                val = record.get("total_discharge")
+                            simulated_values.append(float(val or 0.0))
                         elif isinstance(record, (int, float, Decimal)):
                             simulated_values.append(float(record))
                 elif isinstance(periods, (int, float, Decimal)):
@@ -449,7 +497,10 @@ class HydrologyService:
         elif isinstance(method_data, list):
             for item in method_data:
                 if isinstance(item, dict):
-                    simulated_values.append(float(item.get("total_discharge") or 0.0))
+                    val = item.get("dependable_flow")
+                    if val is None:
+                        val = item.get("total_discharge")
+                    simulated_values.append(float(val or 0.0))
                 elif isinstance(item, (int, float, Decimal)):
                     simulated_values.append(float(item))
 
@@ -480,20 +531,20 @@ class HydrologyService:
             )
             if normalized_datasets:
                 observed_discharge = [
-                    float(row.get("observed_discharge_q") or 0.0)
+                    float(row.get("observed_discharge_q")) if row.get("observed_discharge_q") is not None else None
                     for _, row in normalized_datasets
                 ]
             else:
                 timeseries = await self.dataset_repository.get_timeseries_by_dataset_uid(dataset_uid)
                 if timeseries:
                     observed_discharge = [
-                        float(getattr(ts, "observed_discharge_q", 0.0) or 0.0)
+                        float(getattr(ts, "observed_discharge_q")) if getattr(ts, "observed_discharge_q", None) is not None else None
                         for ts in timeseries
                     ]
 
         # 3. Fallback: payload directly contains observed_discharge
         elif isinstance(simulation, dict) and "observed_discharge" in simulation:
-            observed_discharge = [float(x or 0.0) for x in simulation["observed_discharge"]]
+            observed_discharge = [float(x) if x is not None else None for x in simulation["observed_discharge"]]
 
         return observed_discharge
 
@@ -502,11 +553,11 @@ class HydrologyService:
         method_type: str,
         in_memory_results: dict | None,
         simulation_uid: uuid.UUID | str | None,
-        observed_discharge_dataset: list[float]
+        observed_discharge_dataset: list[float | None]
     ) -> tuple[list[float], list[float]]:
         # Extract matched observed and simulated discharge series for a method.
         # Both lists are trimmed to the same length for pairwise metric calculation.
-        observed_list: list[float] = []
+        observed_list: list[float | None] = []
         simulated_list: list[float] = []
 
         # From in-memory calculation results if available
@@ -525,16 +576,23 @@ class HydrologyService:
                 simulation_uid, method_type
             )
             for row_obs, row_sim in db_results:
-                observed_list.append(float(row_obs or 0.0))
+                observed_list.append(float(row_obs) if row_obs is not None else None)
                 simulated_list.append(float(row_sim or 0.0))
 
         # Fallback for observed discharge if still empty
         if not observed_list and observed_discharge_dataset:
             observed_list = list(observed_discharge_dataset)
 
-        # Align lengths of observed and simulated lists
+        # Align lengths of observed and simulated lists, skipping unmeasured periods
+        filtered_obs: list[float] = []
+        filtered_sim: list[float] = []
         min_length = min(len(observed_list), len(simulated_list))
-        return observed_list[:min_length], simulated_list[:min_length]
+        for obs, sim in zip(observed_list[:min_length], simulated_list[:min_length]):
+            if obs is not None:
+                filtered_obs.append(float(obs))
+                filtered_sim.append(float(sim))
+
+        return filtered_obs, filtered_sim
 
     """ Calculate regression metrics (NSE, RMSE, R2, PBIAS) for a simulation. """
     async def calc_regression_metric(

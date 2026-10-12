@@ -2,7 +2,7 @@ import math
 import uuid
 from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from app.models.simulation import Simulation
 from app.modules.simulations.schemas.simulation_create import SimulationCreate
@@ -173,7 +173,7 @@ class SimulationRepository:
         stmt = (
             select(
                 SimulationResult.observed_discharge_q,
-                method_model.total_discharge
+                func.coalesce(method_model.dependable_flow, method_model.total_discharge)
             )
             .join(method_model, SimulationResult.uid == method_model.result_uid)
             .where(

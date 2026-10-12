@@ -6,6 +6,7 @@ from sqlalchemy.orm import aliased
 
 from app.models.dataset import Dataset
 from app.models.dataset_time_series import DatasetTimeSeries as Timeseries
+from app.models.normalized_time_series import NormalizedTimeSeries
 from app.models.basin import Basin
 
 import uuid
@@ -279,11 +280,44 @@ class DatasetRepository:
             "sun_shine_hours": float(r.sun_shine_hours) if r.sun_shine_hours is not None else 0.0,
             "sunlight_fraction": float(r.sunlight_fraction) if r.sunlight_fraction is not None else 0.0,
             "solar_radiation": float(r.solar_radiation) if r.solar_radiation is not None else 0.0,
-            "observed_discharge_q": float(r.observed_discharge_q) if r.observed_discharge_q is not None else 0.0,
+            "observed_discharge_q": float(r.observed_discharge_q) if r.observed_discharge_q is not None else None,
         }) for i, r in enumerate(records)]
 
     async def get_annual_normalized_by_dataset_id_and_resolution(self, dataset_uid: uuid.UUID | str, resolution: str = "annual"):
-        return {"rainfall_in_mm": 0.0}
+        if not dataset_uid:
+            return {"rainfall_in_mm": 0.0}
+
+        stmt = (
+            select(func.avg(NormalizedTimeSeries.rainfall_in_mm))
+            .where(
+                NormalizedTimeSeries.dataset_uid == dataset_uid,
+                NormalizedTimeSeries.resolution == resolution,
+                NormalizedTimeSeries.deleted_at.is_(None)
+            )
+        )
+        avg_rainfall = await self.db.scalar(stmt)
+        if avg_rainfall is None:
+            total_stmt = (
+                select(func.sum(NormalizedTimeSeries.rainfall_in_mm))
+                .where(
+                    NormalizedTimeSeries.dataset_uid == dataset_uid,
+                    NormalizedTimeSeries.resolution == "monthly",
+                    NormalizedTimeSeries.deleted_at.is_(None)
+                )
+            )
+            years_stmt = (
+                select(func.count(func.distinct(func.date_trunc("year", NormalizedTimeSeries.date))))
+                .where(
+                    NormalizedTimeSeries.dataset_uid == dataset_uid,
+                    NormalizedTimeSeries.resolution == "monthly",
+                    NormalizedTimeSeries.deleted_at.is_(None)
+                )
+            )
+            total_rain = await self.db.scalar(total_stmt)
+            years_count = await self.db.scalar(years_stmt) or 1
+            avg_rainfall = (float(total_rain) / max(years_count, 1)) if total_rain is not None else 0.0
+
+        return {"rainfall_in_mm": float(avg_rainfall or 0.0)}
 
     async def get_datasets_for_automatic_normalization(self) -> list[Dataset]:
         from sqlalchemy import or_, and_
