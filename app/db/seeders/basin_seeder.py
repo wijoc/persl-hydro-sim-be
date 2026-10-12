@@ -27,7 +27,7 @@ async def seed_basins() -> None:
                     "riverLength": 18.5,
                     "centerLatitude": -7.005,
                     "centerLongitude": 110.335,
-                    "area": 1000.0,
+                    "area": 20360000.0,
                     "avgElevation": 150.0,
                     "slopePercent": 12.5,
                     "polygons": [
@@ -122,7 +122,7 @@ async def seed_basins() -> None:
                     "riverLength": 16.2,
                     "centerLatitude": -7.01,
                     "centerLongitude": 110.315,
-                    "area": 1000.0,
+                    "area": 33841000.0,
                     "avgElevation": 180.0,
                     "slopePercent": 15.0,
                     "polygons": [
@@ -209,7 +209,7 @@ async def seed_basins() -> None:
                     "riverLength": 3.5,
                     "centerLatitude": -7.035,
                     "centerLongitude": 110.315,
-                    "area": 1000.0,
+                    "area": 890000.0,
                     "avgElevation": 120.0,
                     "slopePercent": 8.0,
                     "polygons": [
@@ -292,7 +292,7 @@ async def seed_basins() -> None:
                     "riverLength": 12.0,
                     "centerLatitude": -6.975,
                     "centerLongitude": 110.295,
-                    "area": 1000.0,
+                    "area": 2320000.0,
                     "avgElevation": 110.0,
                     "slopePercent": 10.5,
                     "polygons": [
@@ -383,7 +383,7 @@ async def seed_basins() -> None:
                     "riverLength": 9.8,
                     "centerLatitude": -7.055,
                     "centerLongitude": 110.355,
-                    "area": 1000.0,
+                    "area": 4430000.0,
                     "avgElevation": 165.0,
                     "slopePercent": 14.0,
                     "polygons": [
