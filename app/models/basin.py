@@ -25,7 +25,7 @@ class Basin(Base):
     center_latitude: Mapped[Decimal] = mapped_column(Numeric(11, 8), nullable=False)
     center_longitude: Mapped[Decimal] = mapped_column(Numeric(11, 8), nullable=False)
 
-    area_in_m2: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    area_in_m2: Mapped[Decimal] = mapped_column(Numeric(16, 2), nullable=False)
     avg_elevation_in_m: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     slope_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False) # value : draft, active, inactive

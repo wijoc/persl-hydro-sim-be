@@ -42,7 +42,7 @@ class NormalizedTimeSeries(Base):
     # solar_radiation_min: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     # solar_radiation_max: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
     # solar_radiation_avg: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True, default=None)
-    observed_discharge_q: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True, default=None)
+    observed_discharge_q: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

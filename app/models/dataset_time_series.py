@@ -43,7 +43,7 @@ class DatasetTimeSeries(Base):
     sunshine_hours_min: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     sunshine_hours_max: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
     sunshine_hours_avg: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True, default=None)
-    observed_discharge_q: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True, default=None)
+    observed_discharge_q: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True, default=None)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="draft") # draft, valid, invalid
 
     validated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
