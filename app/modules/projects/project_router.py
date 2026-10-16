@@ -12,10 +12,10 @@ from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
 from app.modules.projects.schemas import *
 from app.modules.projects.schemas.project_requests import ProjectFilter, ProjectFilterOptionsRequest
 from app.modules.projects.schemas.project_responses import (
-    ProjectResponse, 
-    ProjectListResponse, 
-    ProjectOptionResponse, 
-    ProjectFilterResponse, 
+    ProjectResponse,
+    ProjectListResponse,
+    ProjectOptionResponse,
+    ProjectFilterResponse,
     ProjectDetailMetricResponse
 )
 from app.modules.projects.schemas.project_data import MethodFilter, OutputResolution
@@ -23,6 +23,8 @@ from app.modules.projects.schemas.project_create import ProjectCreateRequest, Pr
 
 from app.modules.projects.schemas.calibration_request import CalibrationCreateRequest, CalibrationFilter
 from app.modules.projects.schemas.calibration_response import CalibrationCreateResponse
+
+from app.modules.simulations.schemas.simulation_response import SimulationDischargeResponse
 
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.projects.project_service import ProjectService
@@ -61,8 +63,8 @@ def _get_simulation_service(db: Annotated[AsyncSession, Depends(get_db)]):
 
 
 @router.get(
-    "/", 
-    response_model = ApiResponse[list[ProjectResponse] | list[ProjectOptionResponse]], 
+    "/",
+    response_model = ApiResponse[list[ProjectResponse] | list[ProjectOptionResponse]],
     responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
@@ -75,13 +77,13 @@ async def list_projects(
     service: Annotated[ProjectService, Depends(_get_service)],
     filters: Annotated[ProjectFilter, Depends()]
 ):
-    # Manually extract status to support multiple query params, and handle both : 
-    # status=a&status=b, or 
+    # Manually extract status to support multiple query params, and handle both :
+    # status=a&status=b, or
     # status[]=a&status[]=b
     statuses = request.query_params.getlist("status") + request.query_params.getlist("status[]")
     if statuses:
         filters.status = ",".join(statuses)
-        
+
     projects, meta = await service.get_all_projects(filters)
     return ApiResponse(
         status = status.HTTP_200_OK,
@@ -120,28 +122,28 @@ async def get_project_filter_options(
 ):
     method_options = None
     resolution_options = None
-    
+
     req_type = request_query.type.strip() if request_query.type and request_query.type.strip() else "all"
     if req_type not in ["all", "method", "resolution"]:
         req_type = "all"
-    
+
     if req_type in ["all", "method"]:
         method_options = {
             MethodFilter.FJ_MOCK.value: "FJ Mock",
             MethodFilter.NRECA.value: "NRECA"
         }
-        
+
     if req_type in ["all", "resolution"]:
         resolution_options = {
             OutputResolution.BIWEEKLY.value: "Biweekly",
             OutputResolution.MONTHLY.value: "Monthly"
         }
-    
+
     filter_data = ProjectFilterResponse(
         method=method_options,
         resolution=resolution_options
     )
-    
+
     return ApiResponse(
         status=status.HTTP_200_OK,
         success=True,
@@ -151,10 +153,10 @@ async def get_project_filter_options(
 
 
 @router.get(
-    "/{uid}", 
+    "/{uid}",
     response_model = ApiResponse,
     status_code = status.HTTP_200_OK,
-    responses = { 
+    responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
@@ -194,10 +196,10 @@ async def update_project(
 
 
 @router.get(
-    "/{uid}/structured", 
+    "/{uid}/structured",
     response_model = ApiResponse,
     status_code = status.HTTP_200_OK,
-    responses = { 
+    responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
@@ -230,7 +232,7 @@ async def get_project_detail_structured(
             "model": ApiNotFound,
             "description": "Project not found",
         }
-    } 
+    }
 )
 async def get_project_detail_metrics(service: Annotated[ProjectService, Depends(_get_service)], uid: uuid.UUID):
     project = await service.show_metric_project(uid)
@@ -239,6 +241,30 @@ async def get_project_detail_metrics(service: Annotated[ProjectService, Depends(
         success = True,
         message = message("projects.detail_success"),
         data = project
+    )
+
+
+@router.get(
+    "/{uid}/simulation",
+    response_model = ApiResponse[SimulationDischargeResponse],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found or project has no completed baseline simulation",
+        }
+    }
+)
+async def get_project_discharges(
+    service: Annotated[Any, Depends(_get_simulation_service)],
+    uid: uuid.UUID
+):
+    discharges = await service.get_project_discharges(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("simulations.discharge_success"),
+        data = discharges
     )
 
 
@@ -261,7 +287,7 @@ async def create_calibration(
     "/{uid}/calibrations",
     response_model = ApiResponse[list[CalibrationListResponse]],
     status_code = status.HTTP_200_OK,
-    responses = { 
+    responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",

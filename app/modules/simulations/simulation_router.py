@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status, BackgroundTasks
+from fastapi import APIRouter, Depends, Query, status, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.message_i18n import message
@@ -14,6 +14,8 @@ from app.modules.simulations.simulation_repository import SimulationRepository
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.datasets.hydrology_service import HydrologyService
 from app.modules.simulations.simulation_service import SimulationService
+from app.modules.simulations.schemas.simulation_request import SimulationCompareFilter
+from app.modules.simulations.schemas.simulation_response import SimulationDischargeResponse
 
 router = APIRouter(prefix = "/simulations", tags = ["Simulations"])
 
@@ -87,4 +89,60 @@ async def simulate_project_by_project_uid(
         success = True,
         message = message("simulations.enqueued", default = "Simulation process enqueued successfully"),
         data = None
+    )
+
+# Static paths must be declared before "/{simulation_uid}", otherwise "compare" is parsed as a uid
+@router.get(
+    "/compare",
+    response_model = ApiResponse[list[SimulationDischargeResponse]],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ApiError,
+            "description": "Simulation is not completed or simulations have different resolutions",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Simulation, project, baseline, or calibration simulation not found",
+        },
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Required parameter for the comparison method is missing",
+        },
+    },
+)
+async def get_simulation_comparison(
+    service: Annotated[SimulationService, Depends(_get_service)],
+    filters: Annotated[SimulationCompareFilter, Query()],
+) -> ApiResponse[list[SimulationDischargeResponse]]:
+    comparison = await service.get_simulation_comparison(filters)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("simulations.comparison_success"),
+        data = comparison
+    )
+
+
+@router.get(
+    "/{simulation_uid}",
+    response_model = ApiResponse[SimulationDischargeResponse],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Simulation not found",
+        },
+    },
+)
+async def get_simulation_discharges(
+    service: Annotated[SimulationService, Depends(_get_service)],
+    simulation_uid: uuid.UUID
+) -> ApiResponse[SimulationDischargeResponse]:
+    discharges = await service.get_simulation_discharges(simulation_uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("simulations.discharge_success"),
+        data = discharges
     )

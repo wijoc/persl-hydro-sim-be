@@ -2,7 +2,7 @@ import math
 import uuid
 from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 
 from app.models.simulation import Simulation
 from app.modules.simulations.schemas.simulation_create import SimulationCreate
@@ -171,11 +171,120 @@ class SimulationRepository:
         method_model = SimulationResultFjMock if is_fj else SimulationResultNreca
 
         stmt = (
+            # Total run-off only (m3/s, same unit as observed), total discharge is mm/period
             select(
                 SimulationResult.observed_discharge_q,
-                func.coalesce(method_model.dependable_flow, method_model.total_discharge)
+                method_model.total_run_off
             )
             .join(method_model, SimulationResult.uid == method_model.result_uid)
+            .where(
+                SimulationResult.simulation_uid == simulation_uid,
+                SimulationResult.deleted_at.is_(None)
+            )
+            .order_by(SimulationResult.result_date.asc(), SimulationResult.period_index.asc())
+        )
+        result = await self.db.execute(stmt)
+        return list(result.all())
+
+    def _discharge_context_stmt(self):
+        """ Simulation + project resolution + project basin + display name (calibration name, falls back to project name) """
+        from app.models.project import Project
+        from app.models.calibrations import Calibration
+
+        return (
+            select(
+                Simulation,
+                Project.simulation_resolution.label("resolution"),
+                Project.basin_uid.label("basin_uid"),
+                func.coalesce(Calibration.name, Project.name).label("display_name")
+            )
+            .join(Project, Simulation.project_uid == Project.uid)
+            .outerjoin(Calibration, Simulation.calibration_uid == Calibration.uid)
+            .where(
+                Simulation.deleted_at.is_(None),
+                Project.deleted_at.is_(None),
+                # Baseline has no calibration, calibration runs are hidden once their calibration is deleted
+                or_(Simulation.calibration_uid.is_(None), Calibration.deleted_at.is_(None))
+            )
+        )
+
+    async def get_discharge_context_by_simulation_uid(self, simulation_uid: uuid.UUID):
+        stmt = self._discharge_context_stmt().where(Simulation.uid == simulation_uid)
+        result = await self.db.execute(stmt)
+        return result.first()
+
+    async def select_discharge_contexts_by_simulation_uids(self, simulation_uids: list[uuid.UUID]) -> list:
+        stmt = self._discharge_context_stmt().where(Simulation.uid.in_(simulation_uids))
+        result = await self.db.execute(stmt)
+        return list(result.all())
+
+    """ Baseline = simulation owned directly by the project (not a calibration run, not a child scenario).
+        Re-run project simulation to create new baseline rows, so the most recently completed one is used.
+    """
+    async def get_baseline_discharge_context(self, project_uid: uuid.UUID):
+        from app.modules.simulations.schemas.simulation_data import SimulationStatus
+
+        stmt = (
+            self._discharge_context_stmt()
+            .where(
+                Simulation.project_uid == project_uid,
+                Simulation.calibration_uid.is_(None),
+                Simulation.status == SimulationStatus.COMPLETED.value
+            )
+            .order_by(Simulation.completed_at.desc().nulls_last(), Simulation.created_at.desc())
+        )
+        result = await self.db.execute(stmt)
+        return result.first()
+
+    async def get_baseline_discharge_context_by_method(self, project_uid: uuid.UUID, method: str):
+        """ Latest completed baseline simulation that ran the given method """
+        from sqlalchemy import cast
+        from sqlalchemy.dialects.postgresql import JSONB
+        from app.modules.simulations.schemas.simulation_data import SimulationStatus
+
+        stmt = (
+            self._discharge_context_stmt()
+            .where(
+                Simulation.project_uid == project_uid,
+                Simulation.calibration_uid.is_(None),
+                Simulation.status == SimulationStatus.COMPLETED.value,
+                cast(Simulation.methods, JSONB).contains([method])
+            )
+            .order_by(Simulation.completed_at.desc().nulls_last(), Simulation.created_at.desc())
+        )
+        result = await self.db.execute(stmt)
+        return result.first()
+
+    async def get_calibration_discharge_context(self, project_uid: uuid.UUID, calibration_uid: uuid.UUID):
+        from app.modules.simulations.schemas.simulation_data import SimulationStatus
+
+        stmt = (
+            self._discharge_context_stmt()
+            .where(
+                Simulation.project_uid == project_uid,
+                Simulation.calibration_uid == calibration_uid,
+                Simulation.status == SimulationStatus.COMPLETED.value
+            )
+            .order_by(Simulation.completed_at.desc().nulls_last(), Simulation.created_at.desc())
+        )
+        result = await self.db.execute(stmt)
+        return result.first()
+
+    async def select_discharges_by_simulation_uid(self, simulation_uid: uuid.UUID) -> list:
+        from app.models.simulation_result import SimulationResult
+        from app.models.simulation_result_fj_mock import SimulationResultFjMock
+        from app.models.simulation_result_nreca import SimulationResultNreca
+
+        stmt = (
+            select(SimulationResult, SimulationResultNreca, SimulationResultFjMock)
+            .outerjoin(
+                SimulationResultNreca,
+                (SimulationResult.uid == SimulationResultNreca.result_uid) & SimulationResultNreca.deleted_at.is_(None)
+            )
+            .outerjoin(
+                SimulationResultFjMock,
+                (SimulationResult.uid == SimulationResultFjMock.result_uid) & SimulationResultFjMock.deleted_at.is_(None)
+            )
             .where(
                 SimulationResult.simulation_uid == simulation_uid,
                 SimulationResult.deleted_at.is_(None)

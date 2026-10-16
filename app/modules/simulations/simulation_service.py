@@ -4,10 +4,19 @@ import uuid
 from datetime import datetime, timezone
 from fastapi import HTTPException, status
 
+from app.core.task_manager import task_manager, WorkerStatus
+from app.core.message_i18n import message
+
 from app.models.simulation import Simulation
-from app.modules.simulations.schemas.simulation_data import SimulationStatus
 from app.modules.simulations.simulation_repository import SimulationRepository
 from app.modules.simulations.schemas.simulation_create import SimulationCreate
+from app.modules.simulations.schemas.simulation_data import SimulationStatus, ComparisonMethod
+from app.modules.simulations.schemas.simulation_request import SimulationCompareFilter
+from app.modules.simulations.schemas.simulation_response import (
+    SimulationDischargeResponse,
+    DischargeResultResponse,
+    MethodDischargeResponse,
+)
 
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.projects.schemas.project_data import ProjectStatus
@@ -15,16 +24,15 @@ from app.modules.projects.schemas.project_data import ProjectStatus
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.hydrology_service import HydrologyService
 from app.modules.datasets.schemas.dataset_data import DatasetStatus
-from app.core.task_manager import task_manager, WorkerStatus
 
 logger = logging.getLogger(__name__)
 
 
 class SimulationService:
     def __init__(
-        self, 
-        project_repository: ProjectRepository, 
-        dataset_repository: DatasetRepository, 
+        self,
+        project_repository: ProjectRepository,
+        dataset_repository: DatasetRepository,
         simulation_repository: SimulationRepository,
         hydrology_service: HydrologyService
     ):
@@ -45,7 +53,7 @@ class SimulationService:
         if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.RUNNING, ProjectStatus.RUNNING.value, ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
             logger.error(f"[{project_uid}] Project is in invalid state: {project_status}")
             raise ValueError("Project is not ready for simulation")
-            
+
         dataset = project.get("dataset")
         dataset_uid = dataset.get("uid") if dataset else None
         if not dataset_uid:
@@ -82,7 +90,7 @@ class SimulationService:
         simulation = await self.simulation_repository.get_simulation_by_project_and_dataset_uid(project_uid, dataset_uid)
         if simulation and simulation.status == SimulationStatus.RUNNING.value:
             raise ValueError("Simulation is already running")
-        
+
         # Create simulation with scheduled status
         utc_now = datetime.now(timezone.utc).strftime("%Y%m%d")
         simulation_data = SimulationCreate(
@@ -91,7 +99,7 @@ class SimulationService:
             name = f"Simulation - {project.get('name', 'Baseline')} - {utc_now}",
             methods = project.get("methods", [])
         )
-        
+
         simulation = await self.simulation_repository.create(simulation_data)
 
         return simulation.uid
@@ -173,11 +181,11 @@ class SimulationService:
 
             # Call Hydrology service to run calculation
             calculation_results = await self.hydrology_service.run_dependable_flow_calculation(project.get("uid"))
-            
+
             # Checkpoint: check pause/cancel status before persisting large calculation results
             if ctx:
                 await ctx.checkpoint()
-            
+
             # Fetch normalized datasets again to get rainfall, evapotranspiration, and rainy days
             normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(
                 project.get("dataset", {}).get("uid"), project.get("resolution")
@@ -191,7 +199,7 @@ class SimulationService:
                 normalized_datasets = normalized_datasets,
                 calculation_results = calculation_results
             )
-            
+
             # Checkpoint: check pause/cancel status before metrics calculation
             if ctx:
                 await ctx.checkpoint()
@@ -201,7 +209,7 @@ class SimulationService:
                 simulation = simulation,
                 in_memory_results = calculation_results
             )
-            
+
             # Checkpoint: check pause/cancel status before finalizing simulation
             if ctx:
                 await ctx.checkpoint()
@@ -211,7 +219,7 @@ class SimulationService:
                 simulation_uid = simulation.uid,
                 metrics = metric_results
             )
-            
+
             # Set simulation status to completed
             await self.simulation_repository.update(
                 simulation.uid,
@@ -225,9 +233,9 @@ class SimulationService:
                 project_uid,
                 status = ProjectStatus.COMPLETED.value
             )
-            
+
             logger.info(f"[{project_uid}] Successfully completed simulation {simulation.uid}.")
-            
+
             return simulation
         except asyncio.CancelledError:
             # Handle worker stop/cancellation requested through TaskManager
@@ -242,12 +250,12 @@ class SimulationService:
                 project_uid,
                 status = ProjectStatus.FAILED.value
             )
-            
+
             raise
         except Exception as e:
             error_message = str(e)
             logger.error(f"[{project_uid}] Error during simulation {simulation.uid}: {error_message}")
-            
+
             # Set simulation status to failed and store the error message
             await self.simulation_repository.update(
                 simulation.uid,
@@ -259,7 +267,7 @@ class SimulationService:
                 project_uid,
                 status = ProjectStatus.FAILED.value
             )
-            
+
             raise e
 
     async def trigger_simulation_on_demand(self, project_uid: uuid.UUID, background_tasks) -> bool:
@@ -270,7 +278,7 @@ class SimulationService:
         project_status = project.get("status")
         if project_status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
             raise HTTPException(
-                status_code = status.HTTP_400_BAD_REQUEST, 
+                status_code = status.HTTP_400_BAD_REQUEST,
                 detail = "Project is not ready for simulation"
             )
         if project_status in (ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
@@ -279,7 +287,7 @@ class SimulationService:
         dataset_uid = project.get("dataset", {}).get("uid") if project.get("dataset") else None
         if not dataset_uid:
             raise HTTPException(
-                status_code = status.HTTP_400_BAD_REQUEST, 
+                status_code = status.HTTP_400_BAD_REQUEST,
                 detail = "Project does not have a dataset"
             )
 
@@ -287,19 +295,19 @@ class SimulationService:
         if simulations:
             if any(sim.status == SimulationStatus.RUNNING.value for sim in simulations):
                 raise HTTPException(
-                    status_code = status.HTTP_400_BAD_REQUEST, 
+                    status_code = status.HTTP_400_BAD_REQUEST,
                     detail = "Simulation is already running for this project"
                 )
             if any(sim.status == SimulationStatus.COMPLETED.value for sim in simulations):
                 if len(simulations) > 3:
                     raise HTTPException(
-                        status_code = status.HTTP_400_BAD_REQUEST, 
+                        status_code = status.HTTP_400_BAD_REQUEST,
                         detail = "Project has reached maximum limit of simulations"
                     )
                 latest_sim = simulations[0]
                 if latest_sim.status != SimulationStatus.COMPLETED.value:
                     raise HTTPException(
-                        status_code = status.HTTP_400_BAD_REQUEST, 
+                        status_code = status.HTTP_400_BAD_REQUEST,
                         detail = f"Latest simulation is not completed (status: {latest_sim.status})"
                     )
 
@@ -347,3 +355,212 @@ class SimulationService:
                     continue
 
             background_tasks.add_task(self.run_simulation, project.uid)
+
+    async def get_simulation_discharges(self, simulation_uid: uuid.UUID) -> SimulationDischargeResponse:
+        context = await self.simulation_repository.get_discharge_context_by_simulation_uid(simulation_uid)
+        if not context:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("simulations.not_found", default = "Simulation not found.")
+            )
+
+        return await self._build_discharge_response(context)
+
+    async def get_project_discharges(self, project_uid: uuid.UUID) -> SimulationDischargeResponse:
+        return await self._build_discharge_response(await self._get_baseline_context(project_uid))
+
+    async def get_simulation_comparison(self, filters: SimulationCompareFilter) -> list[SimulationDischargeResponse]:
+        # Single simulation comparison -> compare 2 method in 1 project
+        if filters.comparison_method == ComparisonMethod.BETWEEN_METHOD:
+            return await self._get_method_comparison(filters.project_uid)
+
+        # Multiple projects comparison -> compare latest baseline simulation of each project
+        if filters.comparison_method == ComparisonMethod.BETWEEN_PROJECTS:
+            contexts = await self._get_projects_comparison(list(dict.fromkeys(filters.project_uids)))
+
+        # Project to it's calibration comparison -> compare latest baseline simulation with selected calibration's latest simulation
+        elif filters.comparison_method == ComparisonMethod.BETWEEN_PROJECT_CALIBRATION:
+            baseline = await self._get_baseline_context(filters.project_uid)
+            calibration = await self.simulation_repository.get_calibration_discharge_context(filters.project_uid, filters.calibration_uid)
+            if not calibration:
+                raise HTTPException(
+                    status_code = status.HTTP_404_NOT_FOUND,
+                    detail = message("simulations.no_calibration", default = "Calibration has no completed simulation for this project.")
+                )
+            contexts = [baseline, calibration]
+
+        # Default -> compare between simulation, simulation_uids will be required here
+        else:
+            contexts = await self._get_completed_contexts(filters.simulation_uids)
+
+        # Rows are aligned by period on the client, mixing biweekly and monthly makes them incomparable
+        if len({context.resolution for context in contexts}) > 1:
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = message("simulations.resolution_mismatch", default = "Simulations with different resolutions cannot be compared.")
+            )
+
+        return [await self._build_discharge_response(context) for context in contexts]
+
+    async def _get_method_comparison(self, project_uid: uuid.UUID) -> list[SimulationDischargeResponse]:
+        # Latest completed baseline simulation for each project method
+        project = await self._get_project(project_uid)
+
+        methods = self._valid_methods(project.get("methods"))
+        self._ensure_multiple_methods(methods)
+
+        responses = []
+        for method in methods:
+            context = await self.simulation_repository.get_baseline_discharge_context_by_method(project_uid, method)
+            if not context:
+                raise HTTPException(
+                    status_code = status.HTTP_404_NOT_FOUND,
+                    detail = f"{message('simulations.no_method_simulation', default = 'Project has no completed simulation for method')} {method}"
+                )
+            responses.append(await self._build_discharge_response(context, only_methods = [method], display_name = method))
+
+        return responses
+
+    @staticmethod
+    def _valid_methods(methods: list[str] | None) -> list[str]:
+        from app.modules.projects.schemas.project_data import MethodFilter
+
+        valid = (MethodFilter.NRECA.value, MethodFilter.FJ_MOCK.value)
+        return list(dict.fromkeys(m for m in (methods or []) if m in valid))
+
+    @staticmethod
+    def _ensure_multiple_methods(methods: list[str]) -> None:
+        if len(methods) < 2:
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = message("simulations.single_method", default = "Project only has 1 method, nothing to compare.")
+            )
+
+    async def _get_projects_comparison(self, project_uids: list[uuid.UUID]) -> list:
+        projects = [await self._get_project(project_uid) for project_uid in project_uids]
+
+        # Only projects on the same basin are comparable (datasets may differ), a single project is returned as it is
+        if len({project.get("basin_uid") for project in projects}) > 1:
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = message("simulations.project_basin_mismatch", default = "Compared projects must use the same basin.")
+            )
+
+        return [await self._get_project_baseline_context(project_uid) for project_uid in project_uids]
+
+    async def _get_project(self, project_uid: uuid.UUID) -> dict:
+        project = await self.project_repository.get_by_uid(project_uid)
+
+        if not project:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("projects.not_found")
+            )
+
+        return project
+
+    async def _get_baseline_context(self, project_uid: uuid.UUID):
+        await self._get_project(project_uid)
+        return await self._get_project_baseline_context(project_uid)
+
+    async def _get_project_baseline_context(self, project_uid: uuid.UUID):
+        """ Get only latest baseline of given project """
+        context = await self.simulation_repository.get_baseline_discharge_context(project_uid)
+
+        if not context:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("simulations.no_baseline", default = "Project has no completed baseline simulation yet.")
+            )
+
+        return context
+
+    async def _get_completed_contexts(self, simulation_uids: list[uuid.UUID]) -> list:
+        simulation_uids = list(dict.fromkeys(simulation_uids))
+        contexts = await self.simulation_repository.select_discharge_contexts_by_simulation_uids(simulation_uids)
+        contexts_map = {context.Simulation.uid: context for context in contexts}
+
+        if len(contexts_map) != len(simulation_uids):
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("simulations.not_found", default = "Simulation not found.")
+            )
+
+        if any(context.Simulation.status != SimulationStatus.COMPLETED.value for context in contexts):
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = message("simulations.not_completed", default = "Only completed simulations can be compared.")
+            )
+
+        # Check if using the same basin and dataset
+        if len({context.basin_uid for context in contexts}) > 1:
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = message("simulations.basin_mismatch", default = "Compared simulations must use the same basin.")
+            )
+
+        if len({context.Simulation.dataset_uid for context in contexts}) > 1:
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = message("simulations.dataset_mismatch", default = "Compared simulations must use the same dataset.")
+            )
+
+        # Keep the order requested by the client
+        return [contexts_map[uid] for uid in simulation_uids]
+
+    async def _build_discharge_response(
+        self,
+        context,
+        only_methods: list[str] | None = None,
+        display_name: str | None = None
+    ) -> SimulationDischargeResponse:
+        from app.modules.projects.schemas.project_data import MethodFilter
+
+        simulation, resolution = context.Simulation, context.resolution
+
+        methods = self._valid_methods(simulation.methods)
+        if only_methods is not None:
+            methods = [m for m in methods if m in only_methods]
+        rows = await self.simulation_repository.select_discharges_by_simulation_uid(simulation.uid)
+
+        results = []
+        for sim_result, nreca, fj_mock in rows:
+            method_values = {}
+            if MethodFilter.NRECA.value in methods:
+                method_values[MethodFilter.NRECA.value] = (
+                    MethodDischargeResponse.model_validate(nreca) if nreca else MethodDischargeResponse()
+                )
+            if MethodFilter.FJ_MOCK.value in methods:
+                method_values[MethodFilter.FJ_MOCK.value] = (
+                    MethodDischargeResponse.model_validate(fj_mock) if fj_mock else MethodDischargeResponse()
+                )
+
+            results.append(DischargeResultResponse(
+                date = sim_result.result_date,
+                period_index = sim_result.period_index,
+                label = self._period_label(sim_result.result_date, sim_result.period_index, resolution),
+                rainy_days = sim_result.rainy_days,
+                rainfall_in_mm = sim_result.rainfall_in_mm,
+                evapotranspiration_in_mm = sim_result.evapotranspiration_in_mm,
+                observed_discharge = sim_result.observed_discharge_q,
+                methods = method_values
+            ))
+
+        return SimulationDischargeResponse(
+            simulation_uid = simulation.uid,
+            simulation_name = simulation.name,
+            display_name = display_name or context.display_name,
+            status = simulation.status,
+            project_uid = simulation.project_uid,
+            calibration_uid = simulation.calibration_uid,
+            resolution = resolution,
+            methods = methods,
+            results = results
+        )
+
+    @staticmethod
+    def _period_label(date: datetime, period_index: int, resolution: str) -> str:
+        month_label = date.strftime("%b")
+        if resolution == "monthly":
+            return month_label
+        return f"{month_label} W{period_index}"

@@ -28,7 +28,11 @@ class SimulationResultFjMock(Base):
     groundwater_storage: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     baseflow: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     total_discharge: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
-    dependable_flow: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    total_run_off: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    # Dependable flow, flow exceeded n% of the time within the year (m3/s)
+    q20: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    q50: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    q80: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=True)

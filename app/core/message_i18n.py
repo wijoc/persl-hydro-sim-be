@@ -38,6 +38,18 @@ _messages: dict[str, dict[str, str]] = {
 
         # Simulations
         "simulations.enqueued":    "Simulation process enqueued successfully.",
+        "simulations.not_found":         "Simulation not found.",
+        "simulations.no_baseline":       "Project has no completed baseline simulation yet.",
+        "simulations.discharge_success": "Simulation discharges retrieved successfully.",
+        "simulations.comparison_success":  "Simulation comparison retrieved successfully.",
+        "simulations.no_calibration":      "Calibration has no completed simulation for this project.",
+        "simulations.not_completed":       "Only completed simulations can be compared.",
+        "simulations.resolution_mismatch": "Simulations with different resolutions cannot be compared.",
+        "simulations.project_basin_mismatch":   "Compared projects must use the same basin.",
+        "simulations.basin_mismatch":           "Compared simulations must use the same basin.",
+        "simulations.dataset_mismatch":         "Compared simulations must use the same dataset.",
+        "simulations.single_method":        "Project only has 1 method, nothing to compare.",
+        "simulations.no_method_simulation": "Project has no completed simulation for method",
 
         # Datasets
         "datasets.list_success":   "Datasets retrieved successfully.",
@@ -95,6 +107,18 @@ _messages: dict[str, dict[str, str]] = {
 
         # Simulations
         "simulations.enqueued":    "Proses simulasi berhasil dimasukkan ke antrean.",
+        "simulations.not_found":         "Simulasi tidak ditemukan.",
+        "simulations.no_baseline":       "Project belum memiliki simulasi baseline berstatus completed.",
+        "simulations.discharge_success": "Data debit simulasi berhasil diambil.",
+        "simulations.comparison_success":  "Perbandingan simulasi berhasil diambil.",
+        "simulations.no_calibration":      "Kalibrasi belum memiliki simulasi berstatus completed untuk project ini.",
+        "simulations.not_completed":       "Hanya simulasi berstatus completed yang dapat dibandingkan.",
+        "simulations.resolution_mismatch": "Simulasi dengan resolusi berbeda tidak dapat dibandingkan.",
+        "simulations.project_basin_mismatch":   "Project yang dibandingkan harus menggunakan basin yang sama.",
+        "simulations.basin_mismatch":           "Simulasi yang dibandingkan harus menggunakan basin yang sama.",
+        "simulations.dataset_mismatch":         "Simulasi yang dibandingkan harus menggunakan dataset yang sama.",
+        "simulations.single_method":        "Project hanya memiliki 1 metode, tidak ada yang dapat dibandingkan.",
+        "simulations.no_method_simulation": "Project belum memiliki simulasi berstatus completed untuk metode",
 
         # Datasets
         "datasets.list_success":   "Dataset berhasil diambil.",
