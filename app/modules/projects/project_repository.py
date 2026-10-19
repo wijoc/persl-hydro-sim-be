@@ -8,18 +8,20 @@ from sqlalchemy.orm import aliased
 
 from app.models.project import Project
 from app.models.basin import Basin
+from app.models.basin_parameter import BasinParameters
 from app.models.simulation import Simulation
 from app.models.project_basin_parameter import ProjectBasinParameter
 from app.models.project_method_parameter import ProjectMethodParameter
 from app.models.dataset_project_relation import DatasetProjectRelation
 from app.models.dataset import Dataset
 from app.models.simulation_metric import SimulationMetric
-from app.models.calibrations import Calibration
+from app.models.calibration import Calibration
 
 from app.modules.basins.basin_repository import logger
 from app.modules.basins.schemas import BasinUpdateRequest
 from app.modules.projects.schemas import ProjectUpdateRequest
 from app.modules.projects.schemas.project_create import ProjectCreateRequest
+from app.modules.projects.schemas.project_data import ET_PARAMETER_KEYS
 
 import uuid
 
@@ -306,11 +308,7 @@ class ProjectRepository:
                 Basin.country.label("basin_country"),
                 Basin.status.label("basin_status"),
                 Basin.area_in_m2.label("basin_area_in_m2"),
-                ProjectBasinParameter.infiltration_coefficient,
-                ProjectBasinParameter.runoff_coefficient,
-                ProjectBasinParameter.soil_moisture_capacity_mm.label("soil_moisture_capacity"),
-                ProjectBasinParameter.baseflow_factor,
-                ProjectBasinParameter.exposed_surface_factor,
+                ProjectBasinParameter,
                 Dataset.uid.label("dataset_uid"),
                 Dataset.name.label("dataset_name"),
                 Dataset.input_resolution.label("dataset_input_resolution"),
@@ -383,12 +381,21 @@ class ProjectRepository:
                 initial_groundwater_storage = p.parameter_value
         project_dict["method_parameters"] = method_parameters
 
+        basin_params = row.ProjectBasinParameter
         project_dict["parameters"] = {
-            "infiltration_coefficient": row.infiltration_coefficient,
-            "runoff_coefficient": row.runoff_coefficient,
-            "soil_moisture_capacity": row.soil_moisture_capacity,
-            "baseflow_factor": row.baseflow_factor,
-            "exposed_surface_factor": row.exposed_surface_factor,
+            "infiltration_coefficient": basin_params.infiltration_coefficient if basin_params else None,
+            "runoff_coefficient": basin_params.runoff_coefficient if basin_params else None,
+            "soil_moisture_capacity": basin_params.soil_moisture_capacity_mm if basin_params else None,
+            "baseflow_factor": basin_params.baseflow_factor if basin_params else None,
+            "exposed_surface_factor": basin_params.exposed_surface_factor if basin_params else None,
+            "soil_heat_flux_density": basin_params.soil_heat_flux_density if basin_params else None,
+            "shortcut_constant": basin_params.shortcut_constant if basin_params else None,
+            "correction_factor": basin_params.correction_factor if basin_params else None,
+            "aerodynamic_roughness_multiplier": basin_params.aerodynamic_roughness_multiplier if basin_params else None,
+            "static_buoyancy_constant": basin_params.static_buoyancy_constant if basin_params else None,
+            "wind_sensitivity_scaling_factor": basin_params.wind_sensitivity_scaling_factor if basin_params else None,
+            "angstrom_regression_constant": basin_params.angstrom_regression_constant if basin_params else None,
+            "albedo": basin_params.albedo if basin_params else None,
             "initial_soil_moisture": initial_soil_moisture,
             "initial_groundwater_storage": initial_groundwater_storage,
         }
@@ -407,7 +414,21 @@ class ProjectRepository:
 
         return project_dict
 
-    async def create_project(self, data: ProjectCreateRequest) -> Project:
+    async def get_basin_parameters(self, basin_uid: uuid.UUID) -> BasinParameters | None:
+        result = await self.db.execute(
+            select(BasinParameters)
+            .join(Basin, Basin.uid == BasinParameters.basin_uid)
+            .where(BasinParameters.basin_uid == basin_uid, BasinParameters.deleted_at.is_(None), Basin.deleted_at.is_(None))
+        )
+        return result.scalars().first()
+
+    async def get_dataset_basin_uid(self, dataset_uid: uuid.UUID) -> uuid.UUID | None:
+        result = await self.db.execute(
+            select(Dataset.basin_uid).where(Dataset.uid == dataset_uid, Dataset.deleted_at.is_(None))
+        )
+        return result.scalar_one_or_none()
+
+    async def create_project(self, data: ProjectCreateRequest, basin_params: BasinParameters) -> Project:
         project_uid = uuid.uuid7()
 
         project = Project(
@@ -430,7 +451,12 @@ class ProjectRepository:
             soil_moisture_capacity_mm = data.soil_moisture_capacity,
             baseflow_factor = data.baseflow_factor,
             exposed_surface_factor = data.exposed_surface_factor,
-            basin_default_parameters = [],
+            # ET constants and geo astronomical data are optional, fallback to basin defaults
+            **{
+                key: getattr(data, key) if getattr(data, key) is not None else getattr(basin_params, key)
+                for key in ET_PARAMETER_KEYS
+            },
+            basin_default_parameters = [key for key in ET_PARAMETER_KEYS if getattr(data, key) is None],
         )
         self.db.add(params)
 

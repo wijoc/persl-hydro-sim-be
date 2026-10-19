@@ -36,7 +36,17 @@ class ProjectParameters(BaseModel):
     runoff_coefficient: Decimal | None = None
     baseflow_factor: Decimal | None = None
     initial_soil_moisture: Decimal | None = None
-    initialGroundwaterStorage: Decimal | None = None
+    initial_groundwater_storage: Decimal | None = None
+    # ET constants
+    soil_heat_flux_density: Decimal | None = None
+    shortcut_constant: Decimal | None = None
+    correction_factor: Decimal | None = None
+    aerodynamic_roughness_multiplier: Decimal | None = None
+    static_buoyancy_constant: Decimal | None = None
+    wind_sensitivity_scaling_factor: Decimal | None = None
+    # Pre processor data / geo astronomical data
+    angstrom_regression_constant: Decimal | None = None
+    albedo: Decimal | None = None
 
 class ProjectDataset(BaseModel):
     model_config = ConfigDict(

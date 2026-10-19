@@ -7,7 +7,7 @@ from sqlalchemy import select, func, or_
 
 from app.db.database import async_session
 from app.models.basin_parameter import BasinParameters
-from app.models.calibrations import Calibration
+from app.models.calibration import Calibration
 from app.models.dataset import Dataset
 from app.models.dataset_project_relation import DatasetProjectRelation
 from app.models.project import Project
@@ -260,6 +260,7 @@ class ProjectSimulationSeeder:
                     {"key": "initial_soil_moisture", "value": 160.0},
                     {"key": "groundwater_recession_coeff", "value": 0.88}
                 ],
+                status = ProjectStatus.COMPLETED.value,
                 created_by = user_uid,
                 created_at = datetime(2026, 6, 12, 14, 5, 23, tzinfo = timezone.utc)
             )
@@ -308,6 +309,7 @@ class ProjectSimulationSeeder:
                     {"key": "nominal_capacity", "value": 210.0},
                     {"key": "psub", "value": 0.55}
                 ],
+                status = ProjectStatus.COMPLETED.value,
                 created_by = user_uid,
                 created_at = datetime(2026, 6, 15, 10, 44, 23, tzinfo = timezone.utc)
             )

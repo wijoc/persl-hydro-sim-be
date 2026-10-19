@@ -99,13 +99,37 @@ class ProjectService:
         return ProjectDetailResponse.model_validate(project)
 
     async def create_project(self, data: ProjectCreateRequest) -> ProjectCreateResponse:
-        # Sanitize free-text string fields (strip leading/trailing whitespace)
+        # Sanitize free-text string fields (resolution and methods are sanitized by the request schema)
         data.name = data.name.strip()
-        data.resolution = data.resolution.strip()
-        if data.methods:
-            data.methods = [m.strip() for m in data.methods]
 
-        project = await self.repository.create_project(data)
+        # Basin must exist and have default parameters (used for ET constants)
+        basin_params = await self.repository.get_basin_parameters(data.basin_id)
+        if not basin_params:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("basins.not_found")
+            )
+
+        if data.parent_project_id and not await self.repository.check_project_exists(data.parent_project_id):
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("projects.parent_not_found")
+            )
+
+        if data.dataset_id:
+            dataset_basin_uid = await self.repository.get_dataset_basin_uid(data.dataset_id)
+            if not dataset_basin_uid:
+                raise HTTPException(
+                    status_code = status.HTTP_404_NOT_FOUND,
+                    detail = message("datasets.not_found")
+                )
+            if dataset_basin_uid != data.basin_id:
+                raise HTTPException(
+                    status_code = status.HTTP_400_BAD_REQUEST,
+                    detail = message("projects.dataset_basin_mismatch")
+                )
+
+        project = await self.repository.create_project(data, basin_params)
         return ProjectCreateResponse.model_validate(project)
 
     async def update_project(self, uid: uuid.UUID, data: ProjectUpdateRequest) -> ProjectUpdateResponse:

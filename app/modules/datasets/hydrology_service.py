@@ -40,13 +40,16 @@ class HydrologyService:
         self.basin_repository = basin_repository
         self.simulation_repository = simulation_repository or SimulationRepository(dataset_repository.db)
 
-    async def run_dependable_flow_calculation(self, project_uid: uuid.UUID):
+    async def run_dependable_flow_calculation(self, project_uid: uuid.UUID, parameter_change: list[dict] | None = None):
         # Get project by uid
         project = await self.project_repository.get_by_uid(project_uid)
 
         # Check project status
         if not project:
             raise Exception("Project not found")
+
+        # Calibration run, override project parameters with calibrated values
+        project = HydrologyHelper.apply_parameter_change(project, parameter_change)
 
         project_status = project.get("status") if isinstance(project, dict) else project.status
         allowed_statuses = (

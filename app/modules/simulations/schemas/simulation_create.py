@@ -7,6 +7,7 @@ from app.modules.simulations.schemas.simulation_data import SimulationStatus
 class SimulationCreate(BaseModel):
     uid: uuid.UUID = Field(default_factory=uuid.uuid7)
     project_uid: uuid.UUID
+    calibration_uid: uuid.UUID | None = None
     dataset_uid: uuid.UUID
     name: str = Field(default = "Simulation")
     methods: List[str]

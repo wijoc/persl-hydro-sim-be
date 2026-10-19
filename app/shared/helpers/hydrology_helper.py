@@ -10,6 +10,34 @@ class HydrologyHelper:
         value = (method_parameters.get(method_name) or {}).get(parameter_key)
         return float(value) if value is not None else default
 
+    """ Apply calibration parameter_change ([{"key": ..., "value": ...}]) on top of a project dict, returns a new project dict.
+        IF keys found in base parameters : override them
+        method specific keys override every method that will (or may read) them.
+    """
+    @staticmethod
+    def apply_parameter_change(project: dict, parameter_change: list[dict] | None) -> dict:
+        if not parameter_change:
+            return project
+
+        parameters = dict(project.get("parameters") or {})
+        method_parameters = {method: dict(values) for method, values in (project.get("method_parameters") or {}).items()}
+        for method in project.get("methods") or []:
+            method_parameters.setdefault(getattr(method, "value", method), {})
+
+        for item in parameter_change:
+            key, value = item.get("key"), item.get("value")
+            if key is None or value is None:
+                continue
+
+            if key in parameters:
+                parameters[key] = value
+            # Method parameters take precedence over base parameters in calculation, so override them too
+            for values in method_parameters.values():
+                if key in values or key not in parameters:
+                    values[key] = value
+
+        return {**project, "parameters": parameters, "method_parameters": method_parameters}
+
     """ Get basin area in km2,
         Stored as m2, recalculate to km2
     """

@@ -12,7 +12,7 @@ from app.models.project_method_parameter import ProjectMethodParameter
 from app.models.basin_parameter import BasinParameters
 from app.models.dataset import Dataset
 from app.models.dataset_project_relation import DatasetProjectRelation
-from app.models.calibrations import Calibration
+from app.models.calibration import Calibration
 from app.modules.projects.schemas.project_data import ProjectStatus, OutputResolution
 
 
@@ -305,6 +305,7 @@ async def seed_projects(force: bool = False) -> None:
                         name = calib_def["name"],
                         description = calib_def["description"],
                         parameter_change = calib_def["parameter_change"],
+                        status = ProjectStatus.DRAFT.value,
                         created_by = user_uid
                     )
                 )

@@ -31,10 +31,15 @@ _messages: dict[str, dict[str, str]] = {
         "projects.updated":        "Project updated successfully.",
         "projects.deleted":        "Project deleted successfully.",
         "projects.not_found":      "Project not found.",
+        "projects.parent_not_found":       "Parent project not found.",
+        "projects.dataset_basin_mismatch": "Dataset does not belong to the selected basin.",
 
         # Calibration
         "projects.calibration.created": "Calibration created successfully.",
         "projects.calibration.list":    "Calibrations retrieved successfully.",
+        "projects.calibration.not_found":     "Calibration not found.",
+        "projects.calibration.no_change":     "At least one parameter must differ from the current project parameters.",
+        "projects.calibration.not_completed": "Calibration simulation is not completed yet.",
 
         # Simulations
         "simulations.enqueued":    "Simulation process enqueued successfully.",
@@ -100,10 +105,15 @@ _messages: dict[str, dict[str, str]] = {
         "projects.updated":        "Project berhasil diperbarui.",
         "projects.deleted":        "Project berhasil dihapus.",
         "projects.not_found":      "Project tidak ditemukan.",
+        "projects.parent_not_found":       "Parent project tidak ditemukan.",
+        "projects.dataset_basin_mismatch": "Dataset bukan milik basin yang dipilih.",
 
         # Calibration
         "projects.calibration.created": "Kalibrasi berhasil dibuat.",
         "projects.calibration.list":    "Kalibrasi berhasil diambil.",
+        "projects.calibration.not_found":     "Kalibrasi tidak ditemukan.",
+        "projects.calibration.no_change":     "Minimal satu parameter harus berbeda dari parameter project saat ini.",
+        "projects.calibration.not_completed": "Simulasi kalibrasi belum berstatus completed.",
 
         # Simulations
         "simulations.enqueued":    "Proses simulasi berhasil dimasukkan ke antrean.",

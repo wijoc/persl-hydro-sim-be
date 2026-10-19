@@ -18,7 +18,7 @@ class SimulationRepository:
     async def get_simulation_by_project_uid(self, project_uid: uuid.UUID) -> Simulation | None:
         stmt = (
             select(Simulation)
-            .where(Simulation.project_uid == project_uid, Simulation.deleted_at.is_(None))
+            .where(Simulation.project_uid == project_uid, Simulation.calibration_uid.is_(None), Simulation.deleted_at.is_(None))
             .order_by(Simulation.created_at.desc())
         )
         
@@ -28,7 +28,7 @@ class SimulationRepository:
     async def select_simulations_by_project_uid(self, project_uid: uuid.UUID) -> list[Simulation]:
         stmt = (
             select(Simulation)
-            .where(Simulation.project_uid == project_uid, Simulation.deleted_at.is_(None))
+            .where(Simulation.project_uid == project_uid, Simulation.calibration_uid.is_(None), Simulation.deleted_at.is_(None))
             .order_by(Simulation.created_at.desc())
         )
         result = await self.db.execute(stmt)
@@ -37,10 +37,20 @@ class SimulationRepository:
     async def get_simulation_by_project_and_dataset_uid(self, project_uid: uuid.UUID, dataset_uid: uuid.UUID) -> Simulation | None:
         stmt = (
             select(Simulation)
-            .where(Simulation.project_uid == project_uid, Simulation.dataset_uid == dataset_uid, Simulation.deleted_at.is_(None))
+            .where(Simulation.project_uid == project_uid, Simulation.dataset_uid == dataset_uid, Simulation.calibration_uid.is_(None), Simulation.deleted_at.is_(None))
             .order_by(Simulation.created_at.desc())
         )
         
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_simulation_by_calibration_uid(self, calibration_uid: uuid.UUID) -> Simulation | None:
+        stmt = (
+            select(Simulation)
+            .where(Simulation.calibration_uid == calibration_uid, Simulation.deleted_at.is_(None))
+            .order_by(Simulation.created_at.desc())
+        )
+
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
@@ -48,6 +58,7 @@ class SimulationRepository:
         simulation = Simulation(
             uid = data.uid,
             project_uid = data.project_uid,
+            calibration_uid = data.calibration_uid,
             dataset_uid = data.dataset_uid,
             name = data.name,
             methods = data.methods,
@@ -189,7 +200,7 @@ class SimulationRepository:
     def _discharge_context_stmt(self):
         """ Simulation + project resolution + project basin + display name (calibration name, falls back to project name) """
         from app.models.project import Project
-        from app.models.calibrations import Calibration
+        from app.models.calibration import Calibration
 
         return (
             select(

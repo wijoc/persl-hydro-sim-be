@@ -6,7 +6,7 @@ from .basin_polygon import *
 from .basin import *
 from .basin_soil_type import *
 from .basin_soil_type_relation import *
-from .calibrations import *
+from .calibration import *
 from .dataset_penman_result import *
 from .dataset_project_relation import *
 from .dataset import *

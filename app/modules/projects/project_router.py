@@ -94,7 +94,25 @@ async def list_projects(
     )
 
 
-@router.post("/", response_model = ApiResponse[ProjectCreateResponse], status_code = status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model = ApiResponse[ProjectCreateResponse],
+    status_code = status.HTTP_201_CREATED,
+    responses = {
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ApiError,
+            "description": "Dataset does not belong to the selected basin",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Basin, parent project, or dataset not found",
+        },
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+    }
+)
 async def create_project(
     service: Annotated[ProjectService, Depends(_get_service)],
     data: ProjectCreateRequest,
@@ -269,7 +287,54 @@ async def get_project_discharges(
     )
 
 
-@router.post("/{uid}/calibrations", response_model = ApiResponse[CalibrationCreateResponse], status_code = status.HTTP_201_CREATED)
+@router.post(
+    "/{uid}/simulate",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ApiError,
+            "description": "Project is not in a ready state or simulation is already running",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found",
+        },
+    },
+)
+async def simulate_project(
+    service: Annotated[Any, Depends(_get_simulation_service)],
+    uid: uuid.UUID,
+    background_tasks: BackgroundTasks
+) -> ApiResponse[None]:
+    await service.trigger_simulation_on_demand(uid, background_tasks)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("simulations.enqueued", default = "Simulation process enqueued successfully"),
+        data = None
+    )
+
+
+@router.post(
+    "/{uid}/calibrations",
+    response_model = ApiResponse[CalibrationCreateResponse],
+    status_code = status.HTTP_201_CREATED,
+    responses = {
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ApiError,
+            "description": "No parameter differs from the current project parameters",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found",
+        },
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+    }
+)
 async def create_calibration(
     service: Annotated[CalibrationService, Depends(_get_calibration_service)],
     uid: uuid.UUID,
@@ -279,7 +344,7 @@ async def create_calibration(
     return ApiResponse(
         status = status.HTTP_201_CREATED,
         success = True,
-        message = message("projects.calibration_created"),
+        message = message("projects.calibration.created"),
         data = calibration,
     )
 
@@ -308,36 +373,67 @@ async def list_calibration(
     return ApiResponse(
         status = status.HTTP_200_OK,
         success = True,
-        message = message("projects.calibration_listed"),
+        message = message("projects.calibration.list"),
         data = calibrations,
         meta = meta
     )
 
 
 @router.post(
-    "/{uid}/simulate",
+    "/{uid}/calibrations/{calibration_uid}/simulate",
     response_model = ApiResponse[None],
     status_code = status.HTTP_200_OK,
     responses = {
         status.HTTP_400_BAD_REQUEST: {
             "model": ApiError,
-            "description": "Project is not in a ready state or simulation is already running",
+            "description": "Calibration is not in a ready state, already completed, or simulation is already running",
         },
         status.HTTP_404_NOT_FOUND: {
             "model": ApiNotFound,
-            "description": "Project not found",
+            "description": "Calibration not found",
         },
     },
 )
-async def simulate_project(
+async def simulate_calibration(
     service: Annotated[Any, Depends(_get_simulation_service)],
     uid: uuid.UUID,
+    calibration_uid: uuid.UUID,
     background_tasks: BackgroundTasks
 ) -> ApiResponse[None]:
-    await service.trigger_simulation_on_demand(uid, background_tasks)
+    await service.trigger_calibration_simulation_on_demand(uid, calibration_uid, background_tasks)
     return ApiResponse(
         status = status.HTTP_200_OK,
         success = True,
         message = message("simulations.enqueued", default = "Simulation process enqueued successfully"),
         data = None
+    )
+
+
+@router.get(
+    "/{uid}/calibrations/{calibration_uid}/simulation",
+    response_model = ApiResponse[SimulationDischargeResponse],
+    response_model_exclude = {"data": {"metrics"}},
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_400_BAD_REQUEST: {
+            "model": ApiError,
+            "description": "Calibration simulation is not completed yet",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Project not found, calibration not found in project, or calibration has no completed simulation",
+        }
+    }
+)
+async def get_calibration_discharges(
+    service: Annotated[Any, Depends(_get_simulation_service)],
+    uid: uuid.UUID,
+    calibration_uid: uuid.UUID
+):
+    discharges = await service.get_calibration_discharges(uid, calibration_uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("simulations.discharge_success"),
+        data = discharges
     )

@@ -41,6 +41,22 @@ async def run_simulation_job(project_uid, ctx = None):
         logger.error(f"Error running simulation for project {project_uid}: {e}")
         raise
 
+async def run_calibration_simulation_job(calibration_uid, ctx = None):
+    try:
+        async with async_session() as db:
+            project_repo = ProjectRepository(db)
+            dataset_repo = DatasetRepository(db)
+            sim_repo = SimulationRepository(db)
+            basin_repo = BasinRepository(db)
+            hydrology_service = HydrologyService(project_repo, dataset_repo, basin_repo)
+            sim_service = SimulationService(project_repo, dataset_repo, sim_repo, hydrology_service)
+            await sim_service.run_calibration_simulation(calibration_uid, ctx = ctx)
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        logger.error(f"Error running simulation for calibration {calibration_uid}: {e}")
+        raise
+
 async def run_normalization_job(dataset_uid, mode = "manual", old_status = "valid", ctx = None):
     try:
         async with async_session() as db:
@@ -79,6 +95,20 @@ async def run_automatic_simulations():
     except Exception as e:
         logger.error(f"Error in automatic simulations job: {e}")
 
+async def run_automatic_calibration_simulations():
+    try:
+        async with async_session() as db:
+            project_repo = ProjectRepository(db)
+            dataset_repo = DatasetRepository(db)
+            sim_repo = SimulationRepository(db)
+            basin_repo = BasinRepository(db)
+            hydrology_service = HydrologyService(project_repo, dataset_repo, basin_repo)
+            sim_service = SimulationService(project_repo, dataset_repo, sim_repo, hydrology_service)
+            wrapper = AsyncTaskWrapper(job_type = "simulation", override_job = run_calibration_simulation_job)
+            await sim_service.process_automatic_calibration_simulations(wrapper)
+    except Exception as e:
+        logger.error(f"Error in automatic calibration simulations job: {e}")
+
 scheduler = AsyncIOScheduler()
 
 def start_scheduler():
@@ -94,6 +124,13 @@ def start_scheduler():
         'interval',
         seconds = settings.WORKER_POLL_INTERVAL,
         id = 'automatic_simulation_job',
+        replace_existing = True
+    )
+    scheduler.add_job(
+        run_automatic_calibration_simulations,
+        'interval',
+        seconds = settings.WORKER_POLL_INTERVAL,
+        id = 'automatic_calibration_simulation_job',
         replace_existing = True
     )
     scheduler.start()

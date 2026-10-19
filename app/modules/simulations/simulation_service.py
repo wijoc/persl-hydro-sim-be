@@ -19,11 +19,14 @@ from app.modules.simulations.schemas.simulation_response import (
 )
 
 from app.modules.projects.project_repository import ProjectRepository
+from app.modules.projects.calibration_repository import CalibrationRepository
 from app.modules.projects.schemas.project_data import ProjectStatus
 
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.hydrology_service import HydrologyService
 from app.modules.datasets.schemas.dataset_data import DatasetStatus
+
+from app.shared.helpers.hydrology_helper import HydrologyHelper
 
 logger = logging.getLogger(__name__)
 
@@ -34,12 +37,14 @@ class SimulationService:
         project_repository: ProjectRepository,
         dataset_repository: DatasetRepository,
         simulation_repository: SimulationRepository,
-        hydrology_service: HydrologyService
+        hydrology_service: HydrologyService,
+        calibration_repository: CalibrationRepository | None = None
     ):
         self.project_repository = project_repository
         self.dataset_repository = dataset_repository
         self.simulation_repository = simulation_repository
         self.hydrology_service = hydrology_service
+        self.calibration_repository = calibration_repository or CalibrationRepository(simulation_repository.db)
 
     async def _validate_project_and_get_dataset_info(self, project_uid: uuid.UUID) -> tuple[dict, uuid.UUID]:
         # Get project and datasets
@@ -356,6 +361,204 @@ class SimulationService:
 
             background_tasks.add_task(self.run_simulation, project.uid)
 
+    """ Run simulation pipeline for a calibration, a calibration only owns 1 simulation.
+        Calibration status follows project status: ready -> running -> completed / failed.
+        Args:
+            ctx: Optional TaskContext injected by TaskManager (pause/resume/cancel checkpoints).
+    """
+    async def run_calibration_simulation(self, calibration_uid: uuid.UUID, ctx = None) -> Simulation | None:
+        logger.info(f"[calibration:{calibration_uid}] Starting calibration simulation process...")
+        calibration = await self.calibration_repository.get_by_uid(calibration_uid)
+        if not calibration:
+            logger.error(f"[calibration:{calibration_uid}] Calibration not found")
+            raise ValueError("Calibration not found")
+
+        project_uid = calibration.project_uid
+        project, dataset_uid = await self._validate_project_and_get_dataset_info(project_uid)
+
+        simulation = await self.simulation_repository.get_simulation_by_calibration_uid(calibration_uid)
+        if simulation:
+            if simulation.status == SimulationStatus.COMPLETED.value:
+                # Already has its simulation, only sync calibration status
+                logger.info(f"[calibration:{calibration_uid}] Simulation already completed, skipping.")
+                await self.calibration_repository.update(calibration_uid, status = ProjectStatus.COMPLETED.value)
+                return None
+
+            if simulation.status == SimulationStatus.RUNNING.value:
+                active_job = task_manager.get_active_job_by_target(calibration_uid)
+                if active_job and active_job.status in (WorkerStatus.RUNNING, WorkerStatus.PAUSED) and active_job is not ctx:
+                    logger.info(f"[calibration:{calibration_uid}] Simulation is already running, skipping.")
+                    return None
+                # Stale running state from previous process failure, re-run the same simulation
+                logger.info(f"[calibration:{calibration_uid}] Stale running simulation found without active worker, recovering.")
+
+            # Scheduled, failed or stale running -> re-run the same simulation
+            logger.info(f"[calibration:{calibration_uid}] Re-running {simulation.status} simulation {simulation.uid}...")
+        else:
+            utc_now = datetime.now(timezone.utc).strftime("%Y%m%d")
+            simulation = await self.simulation_repository.create(SimulationCreate(
+                project_uid = project_uid,
+                calibration_uid = calibration_uid,
+                dataset_uid = dataset_uid,
+                name = f"Simulation - {calibration.name} - {utc_now}",
+                methods = project.get("methods", [])
+            ))
+
+        # Set simulation and calibration status to running
+        simulation = await self.simulation_repository.update(
+            simulation.uid,
+            status = SimulationStatus.RUNNING,
+            started_at = datetime.now(timezone.utc),
+            completed_at = None,
+            error = None
+        )
+        await self.calibration_repository.update(calibration_uid, status = ProjectStatus.RUNNING.value)
+
+        try:
+            if ctx:
+                await ctx.checkpoint()
+
+            # Run calculation with calibrated parameters
+            calculation_results = await self.hydrology_service.run_dependable_flow_calculation(
+                project_uid,
+                parameter_change = calibration.parameter_change
+            )
+
+            if ctx:
+                await ctx.checkpoint()
+
+            normalized_datasets = await self.dataset_repository.get_normalized_by_dataset_id_and_resolution(
+                dataset_uid, project.get("resolution")
+            )
+
+            calibrated_project = HydrologyHelper.apply_parameter_change(project, calibration.parameter_change)
+            await self.simulation_repository.store_calculation_results(
+                simulation_uid = simulation.uid,
+                project_uid = project_uid,
+                parameters = calibrated_project.get("parameters", {}),
+                normalized_datasets = normalized_datasets,
+                calculation_results = calculation_results
+            )
+
+            if ctx:
+                await ctx.checkpoint()
+
+            metric_results = await self.hydrology_service.calc_regression_metric(
+                simulation = simulation,
+                in_memory_results = calculation_results
+            )
+
+            if ctx:
+                await ctx.checkpoint()
+
+            await self.simulation_repository.store_simulation_metrics(
+                simulation_uid = simulation.uid,
+                metrics = metric_results
+            )
+
+            await self.simulation_repository.update(
+                simulation.uid,
+                status = SimulationStatus.COMPLETED,
+                completed_at = datetime.now(timezone.utc),
+                error = None
+            )
+            await self.calibration_repository.update(calibration_uid, status = ProjectStatus.COMPLETED.value)
+
+            logger.info(f"[calibration:{calibration_uid}] Successfully completed simulation {simulation.uid}.")
+
+            return simulation
+        except asyncio.CancelledError:
+            logger.info(f"[calibration:{calibration_uid}] Simulation was stopped/cancelled by user.")
+            await self.simulation_repository.update(
+                simulation.uid,
+                status = SimulationStatus.FAILED,
+                completed_at = datetime.now(timezone.utc),
+                error = "Simulation stopped by user"
+            )
+            await self.calibration_repository.update(calibration_uid, status = ProjectStatus.FAILED.value)
+
+            raise
+        except Exception as e:
+            error_message = str(e)
+            logger.error(f"[calibration:{calibration_uid}] Error during simulation {simulation.uid}: {error_message}")
+
+            await self.simulation_repository.update(
+                simulation.uid,
+                status = SimulationStatus.FAILED,
+                completed_at = datetime.now(timezone.utc),
+                error = error_message
+            )
+            await self.calibration_repository.update(calibration_uid, status = ProjectStatus.FAILED.value)
+
+            raise e
+
+    async def trigger_calibration_simulation_on_demand(self, project_uid: uuid.UUID, calibration_uid: uuid.UUID, background_tasks) -> bool:
+        calibration = await self.calibration_repository.get_by_uid(calibration_uid)
+        if not calibration or calibration.project_uid != project_uid:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Calibration not found")
+
+        # 1 calibration only owns 1 simulation, completed calibration can not be re-run
+        if calibration.status in (ProjectStatus.RUNNING, ProjectStatus.RUNNING.value):
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = "Simulation is already running for this calibration"
+            )
+        if calibration.status in (ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = "Calibration already has a completed simulation"
+            )
+        if calibration.status not in (ProjectStatus.READY, ProjectStatus.READY.value, ProjectStatus.FAILED, ProjectStatus.FAILED.value):
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = "Calibration is not ready for simulation"
+            )
+
+        try:
+            await self._validate_project_and_get_dataset_info(project_uid)
+        except ValueError as e:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = str(e))
+
+        simulation = await self.simulation_repository.get_simulation_by_calibration_uid(calibration_uid)
+        if simulation and simulation.status == SimulationStatus.RUNNING.value and task_manager.get_active_job_by_target(calibration_uid):
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = "Simulation is already running for this calibration"
+            )
+
+        if calibration.status in (ProjectStatus.FAILED, ProjectStatus.FAILED.value):
+            await self.calibration_repository.update(calibration_uid, status = ProjectStatus.READY.value)
+
+        try:
+            # Spawn job via TaskManager so it is registered for monitoring, pause, resume, and stop
+            from app.core.scheduler import run_calibration_simulation_job
+            task_manager.spawn("simulation", calibration_uid, run_calibration_simulation_job, calibration_uid)
+        except Exception:
+            # Fallback to standard BackgroundTasks if TaskManager is not available
+            background_tasks.add_task(self.run_calibration_simulation, calibration_uid)
+        return True
+
+    async def process_automatic_calibration_simulations(self, background_tasks) -> None:
+        calibrations = await self.calibration_repository.select_calibrations_by_status(ProjectStatus.READY.value)
+        if not calibrations:
+            return
+
+        for calibration in calibrations:
+            # Project and its dataset must be runnable, otherwise keep calibration ready for the next poll
+            try:
+                await self._validate_project_and_get_dataset_info(calibration.project_uid)
+            except ValueError:
+                continue
+
+            # 1 calibration only owns 1 simulation, skip if it is already running or completed
+            simulation = await self.simulation_repository.get_simulation_by_calibration_uid(calibration.uid)
+            if simulation and simulation.status in (SimulationStatus.RUNNING.value, SimulationStatus.COMPLETED.value):
+                if simulation.status == SimulationStatus.COMPLETED.value:
+                    await self.calibration_repository.update(calibration.uid, status = ProjectStatus.COMPLETED.value)
+                continue
+
+            background_tasks.add_task(self.run_calibration_simulation, calibration.uid)
+
     async def get_simulation_discharges(self, simulation_uid: uuid.UUID) -> SimulationDischargeResponse:
         context = await self.simulation_repository.get_discharge_context_by_simulation_uid(simulation_uid)
         if not context:
@@ -369,6 +572,33 @@ class SimulationService:
     async def get_project_discharges(self, project_uid: uuid.UUID) -> SimulationDischargeResponse:
         # Metrics are already served by GET /projects/{uid}/metrics
         return await self._build_discharge_response(await self._get_baseline_context(project_uid), include_metrics = False)
+
+    async def get_calibration_discharges(self, project_uid: uuid.UUID, calibration_uid: uuid.UUID) -> SimulationDischargeResponse:
+        await self._get_project(project_uid)
+
+        # Calibration must belong to the given project
+        calibration = await self.calibration_repository.get_by_uid(calibration_uid)
+        if not calibration or calibration.project_uid != project_uid:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("projects.calibration.not_found", default = "Calibration not found.")
+            )
+
+        if calibration.status not in (ProjectStatus.COMPLETED, ProjectStatus.COMPLETED.value):
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = message("projects.calibration.not_completed", default = "Calibration simulation is not completed yet.")
+            )
+
+        context = await self.simulation_repository.get_calibration_discharge_context(project_uid, calibration_uid)
+        if not context:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = message("simulations.no_calibration", default = "Calibration has no completed simulation for this project.")
+            )
+
+        # Same shape as GET /projects/{uid}/simulation, metrics are excluded by the router
+        return await self._build_discharge_response(context, include_metrics = False)
 
     async def get_simulation_comparison(self, filters: SimulationCompareFilter) -> list[SimulationDischargeResponse]:
         # Single simulation comparison -> compare 2 method in 1 project

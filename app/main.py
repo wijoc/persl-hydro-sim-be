@@ -36,13 +36,20 @@ async def lifespan(application: FastAPI):
         from sqlalchemy import update
         from app.models.simulation import Simulation
         from app.models.dataset import Dataset
+        from app.models.calibration import Calibration
         from app.modules.simulations.schemas.simulation_data import SimulationStatus
         from app.modules.datasets.schemas.dataset_data import DatasetStatus
+        from app.modules.projects.schemas.project_data import ProjectStatus
         
         await db.execute(
             update(Simulation)
             .where(Simulation.status == SimulationStatus.RUNNING.value)
             .values(status = SimulationStatus.FAILED.value, error = "Interrupted by server restart")
+        )
+        await db.execute(
+            update(Calibration)
+            .where(Calibration.status == ProjectStatus.RUNNING.value)
+            .values(status = ProjectStatus.FAILED.value)
         )
         await db.execute(
             update(Dataset)

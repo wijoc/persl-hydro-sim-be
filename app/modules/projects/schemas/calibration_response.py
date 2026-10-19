@@ -20,6 +20,7 @@ class CalibrationCreateResponse(BaseModel):
     uid: uuid.UUID
     name: str
     project_uid: uuid.UUID
+    status: str
 
 
 class ParameterChangeData(BaseModel):
@@ -62,4 +63,5 @@ class CalibrationListResponse(BaseModel):
     
     uid: uuid.UUID
     name: str
+    status: str
     parameter_change: list[ParameterChangeData]
