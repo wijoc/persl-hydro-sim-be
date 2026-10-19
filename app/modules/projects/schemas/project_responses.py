@@ -22,7 +22,6 @@ class ProjectBasin(BaseModel):
     country: str
     status: str
 
-
 class ProjectParameters(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -39,7 +38,6 @@ class ProjectParameters(BaseModel):
     initial_soil_moisture: Decimal | None = None
     initialGroundwaterStorage: Decimal | None = None
 
-
 class ProjectDataset(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -54,7 +52,6 @@ class ProjectDataset(BaseModel):
     start_date: FormattedDatetime
     end_date: FormattedDatetime
 
-
 class ProjectOptionResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
@@ -64,7 +61,6 @@ class ProjectOptionResponse(BaseModel):
 
     uid: uuid.UUID
     name: str
-
 
 class ProjectResponse(BaseModel):
     model_config = ConfigDict(
@@ -85,7 +81,6 @@ class ProjectResponse(BaseModel):
     last_simulation_run: FormattedDatetime | None = None
     next_simulation_schedule: FormattedDatetime | None = None
 
-
 class ProjectListResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
@@ -94,7 +89,6 @@ class ProjectListResponse(BaseModel):
     )
     data: list[ProjectResponse]
     metadata: PaginationResponse
-
 
 class ProjectDetailResponse(BaseModel):
     model_config = ConfigDict(
@@ -119,7 +113,6 @@ class ProjectDetailResponse(BaseModel):
     created_at: FormattedDatetime
     updated_at: FormattedDatetime
 
-
 class ProjectDetailStructuredResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -139,7 +132,6 @@ class ProjectDetailStructuredResponse(BaseModel):
     has_child: bool = False
     child: list[ProjectDetailStructuredResponse] = []
 
-
 class MetricResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -153,7 +145,6 @@ class MetricResponse(BaseModel):
     value: Decimal | None = None
     date: str | None = None
 
-
 class MethodMetricsResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -166,7 +157,6 @@ class MethodMetricsResponse(BaseModel):
     pbias: list[MetricResponse] = []
     coefficient_of_determination: list[MetricResponse] = []
 
-
 class ProjectDetailMetricResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -178,7 +168,6 @@ class ProjectDetailMetricResponse(BaseModel):
     name: str
     status: str | None = None
     metrics: dict[str, MethodMetricsResponse] = {}
-
 
 class ProjectFilterResponse(BaseModel):
     model_config = ConfigDict(

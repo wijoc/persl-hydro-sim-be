@@ -367,7 +367,8 @@ class SimulationService:
         return await self._build_discharge_response(context)
 
     async def get_project_discharges(self, project_uid: uuid.UUID) -> SimulationDischargeResponse:
-        return await self._build_discharge_response(await self._get_baseline_context(project_uid))
+        # Metrics are already served by GET /projects/{uid}/metrics
+        return await self._build_discharge_response(await self._get_baseline_context(project_uid), include_metrics = False)
 
     async def get_simulation_comparison(self, filters: SimulationCompareFilter) -> list[SimulationDischargeResponse]:
         # Single simulation comparison -> compare 2 method in 1 project
@@ -512,7 +513,8 @@ class SimulationService:
         self,
         context,
         only_methods: list[str] | None = None,
-        display_name: str | None = None
+        display_name: str | None = None,
+        include_metrics: bool = True
     ) -> SimulationDischargeResponse:
         from app.modules.projects.schemas.project_data import MethodFilter
 
@@ -555,8 +557,35 @@ class SimulationService:
             calibration_uid = simulation.calibration_uid,
             resolution = resolution,
             methods = methods,
-            results = results
+            results = results,
+            metrics = await self._build_metrics(simulation, methods) if include_metrics else {}
         )
+
+    async def _build_metrics(self, simulation: Simulation, methods: list[str]) -> dict:
+        """ Same shape as GET /projects/{uid}/metrics, scoped to a single simulation """
+        rows = await self.simulation_repository.select_metrics_by_simulation_uid(simulation.uid)
+        date_str = simulation.created_at.strftime("%Y-%m-%d") if simulation.created_at else None
+
+        metrics = {}
+        for row in rows:
+            if row.method not in methods:
+                continue
+
+            base_item = {
+                "simulation_uid": simulation.uid,
+                "simulation_name": simulation.name,
+                "method": row.method,
+                "date": date_str,
+            }
+
+            metrics[row.method] = {
+                "nse": [{**base_item, "value": row.nse}],
+                "rmse": [{**base_item, "value": row.rmse}],
+                "pbias": [{**base_item, "value": row.pbias}],
+                "coefficient_of_determination": [{**base_item, "value": row.coefficient_of_determination}],
+            }
+
+        return metrics
 
     @staticmethod
     def _period_label(date: datetime, period_index: int, resolution: str) -> str:

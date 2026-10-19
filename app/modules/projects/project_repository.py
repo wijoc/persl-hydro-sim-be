@@ -1,7 +1,6 @@
 import uuid
 from collections import defaultdict
 from fastapi import HTTPException, status
-from pydantic.alias_generators import to_camel
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, asc, func, update, delete, true, union_all, literal
@@ -632,7 +631,7 @@ class ProjectRepository:
         })
 
         for row in metrics:
-            method_key = to_camel(row.method.replace("-", "_")) if row.method else "unknown"
+            method_key = row.method or "unknown"
             date_str = row.created_at.strftime("%Y-%m-%d") if row.created_at else None
 
             base_item = {

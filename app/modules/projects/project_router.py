@@ -247,6 +247,7 @@ async def get_project_detail_metrics(service: Annotated[ProjectService, Depends(
 @router.get(
     "/{uid}/simulation",
     response_model = ApiResponse[SimulationDischargeResponse],
+    response_model_exclude = {"data": {"metrics"}},
     status_code = status.HTTP_200_OK,
     responses = {
         status.HTTP_404_NOT_FOUND: {

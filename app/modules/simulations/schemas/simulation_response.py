@@ -5,6 +5,8 @@ from pydantic.alias_generators import to_camel
 
 from app.shared.schemas import FormattedDate
 
+from app.modules.projects.schemas.project_responses import MethodMetricsResponse
+
 
 class DischargeUnitResponse(BaseModel):
     model_config = ConfigDict(
@@ -108,11 +110,11 @@ class DischargeResultResponse(BaseModel):
     rainfall_in_mm: float | None = None
     evapotranspiration_in_mm: float | None = None
     observed_discharge: float | None = None
-    # Key us method value ("nreca" or "fj-mock")
+    # Keyed by method value ("nreca" or "fj-mock")
     methods: dict[str, MethodDischargeResponse] = {}
 
-""" 
-    Response used byt : 
+"""
+    Response used byt :
         GET /simulations/{uid}/discharges
         GET /projects/{uid}/discharges
         GET /simulations/compare (as list)
@@ -135,3 +137,4 @@ class SimulationDischargeResponse(BaseModel):
     methods: list[str] = []
     units: DischargeUnitResponse = DischargeUnitResponse()
     results: list[DischargeResultResponse] = []
+    metrics: dict[str, MethodMetricsResponse] = {}

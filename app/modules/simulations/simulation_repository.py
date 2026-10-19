@@ -294,6 +294,17 @@ class SimulationRepository:
         result = await self.db.execute(stmt)
         return list(result.all())
 
+    async def select_metrics_by_simulation_uid(self, simulation_uid: uuid.UUID) -> list:
+        from app.models.simulation_metric import SimulationMetric
+
+        stmt = (
+            select(SimulationMetric)
+            .where(SimulationMetric.simulation_uid == simulation_uid)
+            .order_by(SimulationMetric.method.asc())
+        )
+        result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
     def _to_decimal(self, val: object) -> Decimal | None:
         if val is None:
             return None
