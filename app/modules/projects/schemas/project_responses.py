@@ -11,12 +11,12 @@ from app.shared.schemas import PaginationResponse, FormattedDatetime
 
 class ProjectBasin(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name = True, 
+        populate_by_name = True,
         coerce_numbers_to_str = True
     )
-    
+
     uid: uuid.UUID
     name: str
     country: str
@@ -25,9 +25,9 @@ class ProjectBasin(BaseModel):
 
 class ProjectParameters(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name = True, 
+        populate_by_name = True,
         coerce_numbers_to_str = True
     )
 
@@ -42,9 +42,9 @@ class ProjectParameters(BaseModel):
 
 class ProjectDataset(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name = True, 
+        populate_by_name = True,
         coerce_numbers_to_str = True
     )
 
@@ -53,7 +53,7 @@ class ProjectDataset(BaseModel):
     input_resolution: str
     start_date: FormattedDatetime
     end_date: FormattedDatetime
-    
+
 
 class ProjectOptionResponse(BaseModel):
     model_config = ConfigDict(
@@ -66,11 +66,11 @@ class ProjectOptionResponse(BaseModel):
     name: str
 
 
-class ProjectResponse(BaseModel): 
+class ProjectResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name = True, 
+        populate_by_name = True,
         coerce_numbers_to_str = True
     )
 
@@ -96,11 +96,11 @@ class ProjectListResponse(BaseModel):
     metadata: PaginationResponse
 
 
-class ProjectDetailResponse(BaseModel): 
+class ProjectDetailResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name = True, 
+        populate_by_name = True,
         coerce_numbers_to_str = True
     )
 
@@ -115,15 +115,16 @@ class ProjectDetailResponse(BaseModel):
     parameters: ProjectParameters
     dataset: ProjectDataset | None = None
     status: str
+    last_simulation_run: FormattedDatetime | None = None
     created_at: FormattedDatetime
     updated_at: FormattedDatetime
 
 
 class ProjectDetailStructuredResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name = True, 
+        populate_by_name = True,
         coerce_numbers_to_str = True
     )
 
@@ -139,11 +140,11 @@ class ProjectDetailStructuredResponse(BaseModel):
     child: list[ProjectDetailStructuredResponse] = []
 
 
-class MetricResponse(BaseModel): 
+class MetricResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name = True, 
+        populate_by_name = True,
     )
 
     simulation_uid: uuid.UUID | None = None
@@ -179,11 +180,11 @@ class ProjectDetailMetricResponse(BaseModel):
     metrics: dict[str, MethodMetricsResponse] = {}
 
 
-class ProjectFilterResponse(BaseModel): 
+class ProjectFilterResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
         alias_generator = to_camel,
-        populate_by_name=True, 
+        populate_by_name=True,
     )
 
     method: dict[str, str] | None = None

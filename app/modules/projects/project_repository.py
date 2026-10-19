@@ -280,6 +280,20 @@ class ProjectRepository:
         return result.scalar_one_or_none() is not None
 
     async def get_by_uid(self, project_uid: uuid.UUID) -> dict | None:
+        # Last run of this project's own simulations (baseline + its calibrations), excluding child/scenario projects
+        project_calibration_uids = select(Calibration.uid).where(Calibration.project_uid == Project.uid).correlate(Project)
+        last_simulation_subq = (
+            select(Simulation.started_at)
+            .where(
+                (Simulation.project_uid == Project.uid) | (Simulation.calibration_uid.in_(project_calibration_uids))
+            )
+            .where(Simulation.deleted_at.is_(None))
+            .order_by(desc(Simulation.created_at))
+            .limit(1)
+            .correlate(Project)
+            .lateral("last_simulation")
+        )
+
         ParentProject = aliased(Project)
 
         stmt = (
@@ -303,13 +317,15 @@ class ProjectRepository:
                 Dataset.input_resolution.label("dataset_input_resolution"),
                 Dataset.start_date.label("dataset_start_date"),
                 Dataset.end_date.label("dataset_end_date"),
-                Dataset.status.label("dataset_status")
+                Dataset.status.label("dataset_status"),
+                last_simulation_subq.c.started_at.label("last_simulation_run"),
             )
             .outerjoin(ParentProject, ParentProject.uid == Project.parent_project_uid)
             .outerjoin(Basin, Basin.uid == Project.basin_uid)
             .outerjoin(ProjectBasinParameter, ProjectBasinParameter.project_uid == Project.uid)
             .outerjoin(DatasetProjectRelation, DatasetProjectRelation.project_uid == Project.uid)
             .outerjoin(Dataset, Dataset.uid == DatasetProjectRelation.dataset_uid)
+            .outerjoin(last_simulation_subq, true())
             .where(Project.uid == project_uid)
             .where(Project.deleted_at.is_(None))
         )
@@ -325,6 +341,7 @@ class ProjectRepository:
         
         project_dict["resolution"] = project_obj.simulation_resolution
         project_dict["methods"] = project_obj.methods
+        project_dict["last_simulation_run"] = row.last_simulation_run
         
         if row.parent_project_uid:
             project_dict["parent_project"] = {

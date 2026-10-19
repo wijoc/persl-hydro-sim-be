@@ -65,7 +65,7 @@ class ProjectService:
             # Get project row-data
             projects_data = await self.repository.select_projects_with_last_run_by_filter(safe_filters)
             projects = [ProjectResponse.model_validate(project) for project in projects_data]
-            
+
             # Get total rows
             total_results = await self.repository.count_projects_by_filter(safe_filters)
 
@@ -73,7 +73,7 @@ class ProjectService:
             limit = query_params.limit if query_params.limit > 0 else 10
             total_pages = math.ceil(total_results / limit) if total_results > 0 else 1
             current_page = query_params.page
-            
+
             meta = PaginationResponse(
                 page = current_page,
                 page_size = limit,
@@ -89,7 +89,6 @@ class ProjectService:
             projects_data = await self.repository.select_projects_option_by_filter(safe_filters)
             return [ProjectOptionResponse.model_validate(project) for project in projects_data], None
 
-    
     async def show_project(self, uid: uuid.UUID) -> ProjectDetailResponse:
         project = await self.repository.get_by_uid(uid)
         if not project:
@@ -98,7 +97,6 @@ class ProjectService:
                 detail = message("projects.not_found")
             )
         return ProjectDetailResponse.model_validate(project)
-
 
     async def create_project(self, data: ProjectCreateRequest) -> ProjectCreateResponse:
         # Sanitize free-text string fields (strip leading/trailing whitespace)
@@ -109,7 +107,6 @@ class ProjectService:
 
         project = await self.repository.create_project(data)
         return ProjectCreateResponse.model_validate(project)
-
 
     async def update_project(self, uid: uuid.UUID, data: ProjectUpdateRequest) -> ProjectUpdateResponse:
         # Check if project exists
@@ -128,7 +125,6 @@ class ProjectService:
 
         project = await self.repository.update_project(uid, data)
         return ProjectUpdateResponse.model_validate(project)
-        
 
     async def show_structured_project(self, uid: uuid.UUID) -> ProjectDetailStructuredResponse:
         data = await self.repository.get_project_structure_components(uid)
@@ -237,7 +233,6 @@ class ProjectService:
 
         return ProjectDetailStructuredResponse.model_validate(root_node)
 
-
     async def show_metric_project(self, uid: uuid.UUID) -> ProjectDetailMetricResponse:
         data = await self.repository.get_project_metrics(uid)
         if data is None:
@@ -247,4 +242,3 @@ class ProjectService:
             )
 
         return ProjectDetailMetricResponse.model_validate(data)
-            
