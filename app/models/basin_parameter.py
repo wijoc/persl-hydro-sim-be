@@ -23,7 +23,7 @@ class BasinParameters(Base):
 
     # ET Constants
     soil_heat_flux_density: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    shortcut_constant: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    shortcut_constant: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
     correction_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
     aerodynamic_roughness_multiplier: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
     static_buoyancy_constant: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
