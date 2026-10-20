@@ -35,6 +35,7 @@ InitialStorage = Annotated[Decimal, Field(ge = 0, max_digits = 10, decimal_place
 
 # ET constant with step 0.0001, stored as Numeric(5, 4) (max 9.9999)
 EtConstant = Annotated[Decimal, Field(max_digits = 5, decimal_places = 4)]
+PsychrometricConstant = Annotated[Decimal, Field(max_digits = 8, decimal_places = 6)] # FAO-56 shortcut constant is 0.000665
 
 # Optional parameters, fallback to basin default parameters when not provided
 ET_PARAMETER_KEYS = (
@@ -64,7 +65,7 @@ class HydrologyParameters(BaseModel):
 
     # ET constants
     soil_heat_flux_density: EtConstant | None = None # can be negative (heat flux out of the soil)
-    shortcut_constant: Annotated[EtConstant, Field(ge = 0)] | None = None
+    shortcut_constant: Annotated[PsychrometricConstant, Field(ge = 0)] | None = None
     correction_factor: Annotated[EtConstant, Field(ge = 0)] | None = None
     aerodynamic_roughness_multiplier: Annotated[EtConstant, Field(ge = 0)] | None = None
     static_buoyancy_constant: Annotated[EtConstant, Field(ge = 0)] | None = None

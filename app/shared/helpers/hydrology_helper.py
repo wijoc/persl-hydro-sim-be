@@ -1,7 +1,18 @@
 from decimal import Decimal
 
+from app.modules.datasets.schemas.hydrology_data import FAO_ET_DEFAULTS
+
 
 class HydrologyHelper:
+
+    """ Get an ET constant from the dataset's basin parameters as Decimal, or the FAO standard value when not set. """
+    @staticmethod
+    def get_et_parameter(dataset, name: str) -> Decimal:
+        basin_parameters = getattr(dataset, 'basin_parameters', None) if dataset is not None else None
+        value = getattr(basin_parameters, name, None) if basin_parameters is not None else None
+        if value is None:
+            return FAO_ET_DEFAULTS[name]
+        return Decimal(str(value))
 
     """ Get a method specific parameter (project_method_parameters) as float, or the default when not set. """
     @staticmethod

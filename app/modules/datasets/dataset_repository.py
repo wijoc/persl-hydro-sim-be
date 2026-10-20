@@ -8,6 +8,7 @@ from app.models.dataset import Dataset
 from app.models.dataset_time_series import DatasetTimeSeries as Timeseries
 from app.models.normalized_time_series import NormalizedTimeSeries
 from app.models.basin import Basin
+from app.models.basin_parameter import BasinParameters
 
 import uuid
 
@@ -174,6 +175,13 @@ class DatasetRepository:
         dataset = row[0]
         dataset.basin_elevation = row[1]
         dataset.basin_center_latitude = row[2]
+
+        # Attach basin ET constants (None when the basin has no parameters row)
+        dataset.basin_parameters = await self.db.scalar(
+            select(BasinParameters)
+            .where(BasinParameters.basin_uid == dataset.basin_uid, BasinParameters.deleted_at.is_(None))
+            .limit(1)
+        ) if dataset.basin_uid else None
         return dataset
 
     async def update_status(self, dataset_uid: uuid.UUID, status: str) -> bool:

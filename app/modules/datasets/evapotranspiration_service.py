@@ -12,6 +12,7 @@ from app.modules.datasets.schemas.dataset_data import ETSource, DatasetStatus, I
 
 from app.modules.basins.basin_repository import BasinRepository
 from app.modules.datasets.dataset_repository import DatasetRepository
+from app.shared.helpers.hydrology_helper import HydrologyHelper
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +173,7 @@ class EvapotranspirationService :
         extraterrestrial_radiation = self.calc_extraterrestrial_radiation(dataset, timeserie, solar_declanation_angle, sunset_hour_angle)
 
         # Convert Solar Radiation (Rs), Sun Shine Hours (n), and Sunlight Fraction
-        solar_radiation, sun_shine_hours, sunlight_fraction = self.calc_sun_ray_data(timeserie, extraterrestrial_radiation, sunset_hour_angle)
+        solar_radiation, sun_shine_hours, sunlight_fraction = self.calc_sun_ray_data(timeserie, extraterrestrial_radiation, sunset_hour_angle, dataset)
 
         # Calculate Net Radiation
         pre_processor_data = {
@@ -180,7 +181,7 @@ class EvapotranspirationService :
             "solar_declanation_angle" : solar_declanation_angle,
             "extraterrestrial_radiation" : extraterrestrial_radiation,
         }
-        net_radiation = self.calc_net_radiation(timeserie, pre_processor_data, solar_radiation)
+        net_radiation = self.calc_net_radiation(timeserie, pre_processor_data, solar_radiation, dataset)
 
         # windspeed logarithmic scalling
         windspeed_logarithmic_scalling = self.calc_wind_speed_logarithmic_scalling(timeserie)
@@ -211,9 +212,8 @@ class EvapotranspirationService :
         # delta = slope of the vapor pressure curve at the mean air temperature (kPa/°C)
         # gamma = psychrometric constant (kPa/°C)
 
-        # Get G (soil heat flux density)
-        # TODO : get from settings
-        soil_heat_flux_density = Decimal(0)
+        # Get G (soil heat flux density), FAO-56 : G = 0 for daily step
+        soil_heat_flux_density = HydrologyHelper.get_et_parameter(dataset, 'soil_heat_flux_density')
 
         # Get actual vapor pressure from pre-processor data (ea)
         actual_vapor_pressure = Decimal(str(pre_processor_data['actual_vapor_pressure']))
@@ -253,8 +253,7 @@ class EvapotranspirationService :
         # P = atmospheric pressure (kPa) at sea level
         # lambda = latent heat of vaporization (2.45 MJ/kg)
         # epsilon = ratio of the molecular weight of water vapor to the molecular weight of dry air (0.622)
-        # TODO : get shortcur_constant from settings
-        shortcut_constant = Decimal('0.000665')
+        shortcut_constant = HydrologyHelper.get_et_parameter(dataset, 'shortcut_constant')
 
         # Get Atmospheric Pressure
         if timeserie.pressure_min and timeserie.pressure_max :
@@ -299,8 +298,7 @@ class EvapotranspirationService :
         # ed = actual vapor pressure in milibar
         
         # Get c (adjustment factor)
-        # TODO : set this from setting
-        correction_factor = Decimal('1.00')
+        correction_factor = HydrologyHelper.get_et_parameter(dataset, 'correction_factor')
 
         # get delta and gamma from helper function
         delta = Decimal(str(self.calc_delta(dataset, timeserie, pre_processor_data)))
@@ -338,10 +336,9 @@ class EvapotranspirationService :
         # The Static Buoyancy Constant = 1
         # The Wind Sensitivity Scaling Factor = 0.01
         # u2 = wind speed at 2 m above the ground (m/s)
-        # TODO : set The Aerodynamic Roughness Multiplier, The Static Buoyancy Constant, The Wind Sensitivity Scaling Factor from setting
-        aerodynamic_roughness_multiplier = Decimal('0.27')
-        static_buoyancy_constant = Decimal('1')
-        wind_sensitivity_scaling_factor = Decimal('0.01')
+        aerodynamic_roughness_multiplier = HydrologyHelper.get_et_parameter(dataset, 'aerodynamic_roughness_multiplier')
+        static_buoyancy_constant = HydrologyHelper.get_et_parameter(dataset, 'static_buoyancy_constant')
+        wind_sensitivity_scaling_factor = HydrologyHelper.get_et_parameter(dataset, 'wind_sensitivity_scaling_factor')
 
         function_windspeed = aerodynamic_roughness_multiplier * (static_buoyancy_constant + wind_sensitivity_scaling_factor * windspeed_logarithmic_scalling)
 
@@ -388,8 +385,7 @@ class EvapotranspirationService :
         # P = atmospheric pressure (kPa) at sea level
         # lambda = latent heat of vaporization (2.45 MJ/kg)
         # epsilon = ratio of the molecular weight of water vapor to the molecular weight of dry air (0.622)
-        # TODO : get shortcur_constant from settings
-        shortcut_constant = Decimal('0.000665')
+        shortcut_constant = HydrologyHelper.get_et_parameter(dataset, 'shortcut_constant')
 
         # Get Atmospheric Pressure
         if timeserie.pressure_min and timeserie.pressure_max :
@@ -551,10 +547,10 @@ class EvapotranspirationService :
         return wind_speed_logarithmic_scalling
         
 
-    def calc_solar_radiation (self, fraction, extraterrestrial_radiation: Decimal) -> Decimal : 
+    def calc_solar_radiation (self, fraction, extraterrestrial_radiation: Decimal, dataset = None) -> Decimal : 
         # Get angstrom regression constant
         regression_constant = {
-            'a': Decimal('0.25'),
+            'a': HydrologyHelper.get_et_parameter(dataset, 'angstrom_regression_constant'),
             'b': Decimal('0.50')
         }
 
@@ -575,7 +571,7 @@ class EvapotranspirationService :
         return solar_radiation
         
     
-    def calc_sun_ray_data(self, timeserie, extraterrestrial_radiation: Decimal, sunset_hour_angle: Decimal) -> tuple[Decimal, Decimal, Decimal]:
+    def calc_sun_ray_data(self, timeserie, extraterrestrial_radiation: Decimal, sunset_hour_angle: Decimal, dataset = None) -> tuple[Decimal, Decimal, Decimal]:
         # Get sunshine hours from time series
         sunshine_hours_min = getattr(timeserie, 'sunshine_hours_min', None)
         sunshine_hours_max = getattr(timeserie, 'sunshine_hours_max', None)
@@ -609,10 +605,10 @@ class EvapotranspirationService :
         # Do conversion if data solar_radiation is available and sunshine is not available
         if solar_radiation is not None and solar_radiation > Decimal(0):
             # convert sunshine hours
-            sun_shine_hours = self.convert_sunshine_hours(solar_radiation, extraterrestrial_radiation, maximum_day_length)
+            sun_shine_hours = self.convert_sunshine_hours(solar_radiation, extraterrestrial_radiation, maximum_day_length, dataset)
 
             # convert sunlight fraction
-            sunlight_fraction = self.convert_sunlight_fraction(solar_radiation, extraterrestrial_radiation)
+            sunlight_fraction = self.convert_sunlight_fraction(solar_radiation, extraterrestrial_radiation, float(HydrologyHelper.get_et_parameter(dataset, 'angstrom_regression_constant')))
             # Store as percentage (0 - 100%) consistent with BMKG/database convention
             if sunlight_fraction <= Decimal(1):
                 sunlight_fraction = sunlight_fraction * Decimal(100)
@@ -634,16 +630,15 @@ class EvapotranspirationService :
                     sunlight_fraction = Decimal(0)
 
             # Calculate solar radiation
-            solar_radiation = self.calc_solar_radiation(fraction, extraterrestrial_radiation)
+            solar_radiation = self.calc_solar_radiation(fraction, extraterrestrial_radiation, dataset)
         
         return Decimal(str(round(solar_radiation, 4))), Decimal(str(round(sun_shine_hours, 2))), Decimal(str(round(sunlight_fraction, 4)))
 
 
-    def convert_sunshine_hours(self, solar_radiation: Decimal | float, extraterrestrial_radiation: Decimal | float, max_daylight_hours_N: Decimal | float) -> Decimal:
-        # Get regression constant from setting
-        # TODO : Get regression constant from setting
+    def convert_sunshine_hours(self, solar_radiation: Decimal | float, extraterrestrial_radiation: Decimal | float, max_daylight_hours_N: Decimal | float, dataset = None) -> Decimal:
+        # Get regression constant from basin parameters
         regression_constant = {
-            'as': 0.25,
+            'as': float(HydrologyHelper.get_et_parameter(dataset, 'angstrom_regression_constant')),
             'bs': 0.50
         }
 
@@ -673,12 +668,12 @@ class EvapotranspirationService :
         return Decimal(str(round(bounded_fraction, 4)))
 
     
-    def calc_net_radiation(self, timeserie, pre_processor_data: dict, solar_radiation: Decimal) -> Decimal:
+    def calc_net_radiation(self, timeserie, pre_processor_data: dict, solar_radiation: Decimal, dataset = None) -> Decimal:
         # Net ShortWave Radiation (Rns)
-        net_shortwave_radiation = self.calc_net_shortwave_radiation(timeserie, solar_radiation)
+        net_shortwave_radiation = self.calc_net_shortwave_radiation(timeserie, solar_radiation, dataset)
 
         # Clear-sky Radiation (Rso)
-        clear_sky_radiation = self.calc_clear_sky_radiation(pre_processor_data['extraterrestrial_radiation'])
+        clear_sky_radiation = self.calc_clear_sky_radiation(pre_processor_data['extraterrestrial_radiation'], dataset)
 
         # Net Longwave Radiation (Rnl)
         pre_calc_radiation_data = {
@@ -693,7 +688,7 @@ class EvapotranspirationService :
         return final_net_radiation
 
 
-    def calc_net_shortwave_radiation(self, timeserie, solar_radiation: Decimal) -> Decimal:
+    def calc_net_shortwave_radiation(self, timeserie, solar_radiation: Decimal, dataset = None) -> Decimal:
         # Formula :
         # Rns = (1 - albedo) * Rs
         # where :
@@ -702,8 +697,7 @@ class EvapotranspirationService :
         # albedo = surface albedo (dimensionless), default indonesia albedo 0.23
 
         # Get Albedo Value
-        # TODO : get indonesia albedo from setting
-        albedo = Decimal('0.23')
+        albedo = HydrologyHelper.get_et_parameter(dataset, 'albedo')
 
         # Calculate Net Shortwave Radiation
         net_shortwave_radiation = (Decimal(1) - albedo) * Decimal(str(solar_radiation))
@@ -711,7 +705,7 @@ class EvapotranspirationService :
         return net_shortwave_radiation     
 
 
-    def calc_clear_sky_radiation(self, extraterrestrial_radiation: Decimal) -> Decimal:
+    def calc_clear_sky_radiation(self, extraterrestrial_radiation: Decimal, dataset = None) -> Decimal:
         # Formula :
         # Rso = (as + bs) * Ra
         # where : 
@@ -719,10 +713,9 @@ class EvapotranspirationService :
         # Ra = extraterrestrial radiation (MJ/m2/day)
         # as, bs = regression constant
 
-        # Get regression constant from setting
-        # TODO : Get regression constant from setting
+        # Get regression constant from basin parameters
         regression_constant = {
-            'as': Decimal('0.25'),
+            'as': HydrologyHelper.get_et_parameter(dataset, 'angstrom_regression_constant'),
             'bs': Decimal('0.50')
         }
 
