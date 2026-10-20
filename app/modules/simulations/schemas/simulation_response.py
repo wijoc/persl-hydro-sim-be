@@ -5,7 +5,7 @@ from pydantic.alias_generators import to_camel
 
 from app.shared.schemas import FormattedDate
 
-from app.modules.projects.schemas.project_responses import MethodMetricsResponse
+from app.modules.projects.schemas.project_responses import MethodMetricsResponse, ProjectParameters
 
 
 class DischargeUnitResponse(BaseModel):
@@ -116,8 +116,10 @@ class DischargeResultResponse(BaseModel):
 """
     Response used byt :
         GET /simulations/{uid}/discharges
-        GET /projects/{uid}/discharges
         GET /simulations/compare (as list)
+        GET /projects/{uid}/simulation (without metrics and parameters)
+        GET /projects/{uid}/calibrations/{calibration_uid}/simulation (without metrics)
+    Fields are ordered from summary to detail : identity -> context -> parameters (input) -> metrics (score) -> units + results (table)
     Each item in `results` is one table row, chart datasets are built by mapping over `results`
 """
 class SimulationDischargeResponse(BaseModel):
@@ -127,14 +129,24 @@ class SimulationDischargeResponse(BaseModel):
         populate_by_name = True,
     )
 
+    # Identity
     simulation_uid: uuid.UUID
     simulation_name: str
     display_name: str # Calibration name or project name for chart legend / table header
     status: str
+
+    # Context
     project_uid: uuid.UUID
     calibration_uid: uuid.UUID | None = None
     resolution: str
     methods: list[str] = []
+
+    # Input : project parameters, overridden by calibration parameter_change for calibration simulation
+    parameters: ProjectParameters | None = None
+
+    # Score : regression metrics keyed by method
+    metrics: dict[str, MethodMetricsResponse] = {}
+
+    # Table : units is the header lookup for results
     units: DischargeUnitResponse = DischargeUnitResponse()
     results: list[DischargeResultResponse] = []
-    metrics: dict[str, MethodMetricsResponse] = {}

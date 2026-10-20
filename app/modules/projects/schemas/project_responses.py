@@ -30,11 +30,13 @@ class ProjectParameters(BaseModel):
         coerce_numbers_to_str = True
     )
 
+    # Same order as project create / calibration create request body
     infiltration_coefficient: Decimal | None = None
-    soil_moisture_capacity: Decimal | None = None
-    exposed_surface_factor: Decimal | None = None
     runoff_coefficient: Decimal | None = None
+    soil_moisture_capacity: Decimal | None = None
     baseflow_factor: Decimal | None = None
+    exposed_surface_factor: Decimal | None = None
+    # Initial storage
     initial_soil_moisture: Decimal | None = None
     initial_groundwater_storage: Decimal | None = None
     # ET constants
@@ -123,6 +125,19 @@ class ProjectDetailResponse(BaseModel):
     created_at: FormattedDatetime
     updated_at: FormattedDatetime
 
+class SimulationMetricValues(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
+    )
+
+    nse: Decimal | None = None
+    rmse: Decimal | None = None
+    pbias: Decimal | None = None
+    coefficient_of_determination: Decimal | None = None
+
+
 class ProjectDetailStructuredResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -136,8 +151,8 @@ class ProjectDetailStructuredResponse(BaseModel):
     type: str
     status: str | None = None
     methods: list[str] = []
-    nse: Decimal | None = None
-    rmse: Decimal | None = None
+    # Regression metrics per method, e.g. {"fj-mock": {...}, "nreca": {...}}. Only filled on simulation nodes
+    metrics: dict[str, SimulationMetricValues] = {}
     date: str | None = None
     has_child: bool = False
     child: list[ProjectDetailStructuredResponse] = []

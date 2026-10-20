@@ -18,7 +18,7 @@ from app.modules.projects.schemas.project_responses import (
 )
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 from app.modules.projects.schemas.project_update import ProjectUpdateRequest, ProjectUpdateResponse
-from app.modules.projects.schemas.project_data import ProjectStatus
+from app.modules.projects.schemas.project_data import ProjectStatus, MethodFilter
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
 
@@ -170,7 +170,20 @@ class ProjectService:
         calibration_simulations: dict[uuid.UUID, list[dict]] = {}
         project_direct_simulations: dict[uuid.UUID, list[dict]] = {}
 
+        # Simulation is joined with one metric row per method (fj-mock, nreca), group the metrics per simulation
+        simulation_metrics: dict[uuid.UUID, tuple] = {}
         for sim, metric in simulations:
+            if sim.uid not in simulation_metrics:
+                simulation_metrics[sim.uid] = (sim, {})
+            if metric:
+                simulation_metrics[sim.uid][1][metric.method] = metric
+
+        method_labels = {
+            MethodFilter.FJ_MOCK.value: "FJ Mock",
+            MethodFilter.NRECA.value: "NRECA",
+        }
+
+        for sim, metrics in simulation_metrics.values():
             if sim.calibration_uid and sim.calibration_uid in calibrations_map:
                 sim_name = f"{calibrations_map[sim.calibration_uid].name} Simulation"
             elif sim.project_uid != uid and sim.project_uid in child_projects_map:
@@ -186,17 +199,29 @@ class ProjectService:
                 "type": "simulation",
                 "status": sim.status,
                 "methods": sim.methods if sim.methods else [],
-                "nse": metric.nse if metric else None,
-                "rmse": metric.rmse if metric else None,
+                "metrics": metrics,
                 "date": sim.created_at.strftime("%d %b %Y") if sim.created_at else None,
                 "has_child": False,
                 "child": []
             }
 
+            # Multi method simulation is split into one node per method, e.g. "Baseline Simulation (FJ Mock)" and "Baseline Simulation (NRECA)"
+            sim_nodes = [sim_node]
+            if len(sim_node["methods"]) > 1:
+                sim_nodes = [
+                    {
+                        **sim_node,
+                        "name": f"{sim_name} ({method_labels.get(method, method)})",
+                        "methods": [method],
+                        "metrics": {method: metrics[method]} if method in metrics else {},
+                    }
+                    for method in sim_node["methods"]
+                ]
+
             if sim.calibration_uid:
-                calibration_simulations.setdefault(sim.calibration_uid, []).append(sim_node)
+                calibration_simulations.setdefault(sim.calibration_uid, []).extend(sim_nodes)
             else:
-                project_direct_simulations.setdefault(sim.project_uid, []).append(sim_node)
+                project_direct_simulations.setdefault(sim.project_uid, []).extend(sim_nodes)
 
         # Group calibrations by project_uid
         project_calibrations: dict[uuid.UUID, list[dict]] = {}
@@ -208,8 +233,6 @@ class ProjectService:
                 "type": "calibration",
                 "status": None,
                 "methods": [],
-                "nse": None,
-                "rmse": None,
                 "date": None,
                 "has_child": len(child_sims) > 0,
                 "child": child_sims
@@ -229,8 +252,6 @@ class ProjectService:
                 "type": "scenario" if cp.is_scenario else "project",
                 "status": cp.status,
                 "methods": cp.methods if cp.methods else [],
-                "nse": None,
-                "rmse": None,
                 "date": None,
                 "has_child": len(cp_children) > 0,
                 "child": cp_children
@@ -248,8 +269,6 @@ class ProjectService:
             "type": "project",
             "status": root_project.status,
             "methods": root_project.methods if root_project.methods else [],
-            "nse": None,
-            "rmse": None,
             "date": None,
             "has_child": len(root_children) > 0,
             "child": root_children

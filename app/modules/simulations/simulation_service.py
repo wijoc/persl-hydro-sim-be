@@ -21,6 +21,7 @@ from app.modules.simulations.schemas.simulation_response import (
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.projects.calibration_repository import CalibrationRepository
 from app.modules.projects.schemas.project_data import ProjectStatus
+from app.modules.projects.schemas.project_responses import ProjectParameters
 
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.hydrology_service import HydrologyService
@@ -571,7 +572,7 @@ class SimulationService:
 
     async def get_project_discharges(self, project_uid: uuid.UUID) -> SimulationDischargeResponse:
         # Metrics are already served by GET /projects/{uid}/metrics
-        return await self._build_discharge_response(await self._get_baseline_context(project_uid), include_metrics = False)
+        return await self._build_discharge_response(await self._get_baseline_context(project_uid), include_metrics = False, include_parameters = False)
 
     async def get_calibration_discharges(self, project_uid: uuid.UUID, calibration_uid: uuid.UUID) -> SimulationDischargeResponse:
         await self._get_project(project_uid)
@@ -744,7 +745,8 @@ class SimulationService:
         context,
         only_methods: list[str] | None = None,
         display_name: str | None = None,
-        include_metrics: bool = True
+        include_metrics: bool = True,
+        include_parameters: bool = True
     ) -> SimulationDischargeResponse:
         from app.modules.projects.schemas.project_data import MethodFilter
 
@@ -788,8 +790,22 @@ class SimulationService:
             resolution = resolution,
             methods = methods,
             results = results,
-            metrics = await self._build_metrics(simulation, methods) if include_metrics else {}
+            metrics = await self._build_metrics(simulation, methods) if include_metrics else {},
+            parameters = await self._build_parameters(simulation) if include_parameters else None
         )
+
+    async def _build_parameters(self, simulation: Simulation) -> ProjectParameters | None:
+        """ Baseline / scenario simulation use project parameters, calibration simulation override them with its parameter_change """
+        project = await self.project_repository.get_by_uid(simulation.project_uid)
+        if not project:
+            return None
+
+        if simulation.calibration_uid:
+            calibration = await self.calibration_repository.get_by_uid(simulation.calibration_uid)
+            if calibration:
+                project = HydrologyHelper.apply_parameter_change(project, calibration.parameter_change)
+
+        return ProjectParameters.model_validate(project.get("parameters") or {})
 
     async def _build_metrics(self, simulation: Simulation, methods: list[str]) -> dict:
         """ Same shape as GET /projects/{uid}/metrics, scoped to a single simulation """
