@@ -71,6 +71,7 @@ _messages: dict[str, dict[str, str]] = {
         "soil_types.updated":        "Soil type updated successfully.",
         "soil_types.deleted":        "Soil type deleted successfully.",
         "soil_types.not_found":      "Soil type not found.",
+        "soil_types.in_use":         "Soil type is still used by a basin and can not be deleted.",
 
         # Land Usages
         "land_usages.list_success":   "Land usages retrieved successfully.",
@@ -79,6 +80,13 @@ _messages: dict[str, dict[str, str]] = {
         "land_usages.updated":        "Land usage updated successfully.",
         "land_usages.deleted":        "Land usage deleted successfully.",
         "land_usages.not_found":      "Land usage not found.",
+        "land_usages.in_use":         "Land usage is still used by a basin and can not be deleted.",
+
+        # Settings
+        "settings.list_success":   "Settings retrieved successfully.",
+        "settings.detail_success": "Setting details retrieved successfully.",
+        "settings.updated":        "Settings updated successfully.",
+        "settings.not_found":      "Setting not found.",
 
         # Generic / shared
         "general.success":       "Operation completed successfully.",
@@ -145,6 +153,7 @@ _messages: dict[str, dict[str, str]] = {
         "soil_types.updated":        "Jenis tanah berhasil diperbarui.",
         "soil_types.deleted":        "Jenis tanah berhasil dihapus.",
         "soil_types.not_found":      "Jenis tanah tidak ditemukan.",
+        "soil_types.in_use":         "Jenis tanah masih digunakan oleh basin dan tidak dapat dihapus.",
 
         # Land Usages
         "land_usages.list_success":   "Penggunaan lahan berhasil diambil.",
@@ -153,6 +162,13 @@ _messages: dict[str, dict[str, str]] = {
         "land_usages.updated":        "Penggunaan lahan berhasil diperbarui.",
         "land_usages.deleted":        "Penggunaan lahan berhasil dihapus.",
         "land_usages.not_found":      "Penggunaan lahan tidak ditemukan.",
+        "land_usages.in_use":         "Penggunaan lahan masih digunakan oleh basin dan tidak dapat dihapus.",
+
+        # Settings
+        "settings.list_success":   "Pengaturan berhasil diambil.",
+        "settings.detail_success": "Detail pengaturan berhasil diambil.",
+        "settings.updated":        "Pengaturan berhasil diperbarui.",
+        "settings.not_found":      "Pengaturan tidak ditemukan.",
 
         # Generic / shared
         "general.success":       "Operasi berhasil diselesaikan.",

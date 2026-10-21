@@ -35,3 +35,84 @@ async def list_soil_types(
         data = soil_types,
         meta = meta
     )
+
+
+@router.post(
+    "/",
+    response_model = ApiResponse[SoilTypeResponse],
+    status_code = status.HTTP_201_CREATED,
+    responses = {
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        }
+    },
+)
+async def create_soil_type(
+    service: Annotated[SoilTypeService, Depends(_get_service)],
+    data: SoilTypeCreateRequest,
+):
+    soil_type = await service.create_soil_type(data)
+    return ApiResponse(
+        status = status.HTTP_201_CREATED,
+        success = True,
+        message = message("soil_types.created"),
+        data = soil_type,
+    )
+
+
+@router.put(
+    "/{uid}",
+    response_model = ApiResponse[SoilTypeResponse],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Soil type not found",
+        }
+    }
+)
+async def update_soil_type(
+    service: Annotated[SoilTypeService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: SoilTypeUpdateRequest,
+):
+    soil_type = await service.update_soil_type(uid, data)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("soil_types.updated"),
+        data = soil_type,
+    )
+
+
+@router.delete(
+    "/{uid}",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Soil type not found",
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ApiError,
+            "description": "Soil type is still used by a basin",
+        }
+    }
+)
+async def delete_soil_type(
+    service: Annotated[SoilTypeService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    await service.delete_soil_type(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("soil_types.deleted"),
+        data = None,
+    )

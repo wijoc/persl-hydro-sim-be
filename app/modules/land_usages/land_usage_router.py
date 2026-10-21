@@ -35,3 +35,84 @@ async def list_land_usages(
         data = land_usages,
         meta = meta
     )
+
+
+@router.post(
+    "/",
+    response_model = ApiResponse[LandUsageResponse],
+    status_code = status.HTTP_201_CREATED,
+    responses = {
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        }
+    },
+)
+async def create_land_usage(
+    service: Annotated[LandUsageService, Depends(_get_service)],
+    data: LandUsageCreateRequest,
+):
+    land_usage = await service.create_land_usage(data)
+    return ApiResponse(
+        status = status.HTTP_201_CREATED,
+        success = True,
+        message = message("land_usages.created"),
+        data = land_usage,
+    )
+
+
+@router.put(
+    "/{uid}",
+    response_model = ApiResponse[LandUsageResponse],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
+            "model": ApiError,
+            "description": "Validation error — one or more fields failed validation.",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Land usage not found",
+        }
+    }
+)
+async def update_land_usage(
+    service: Annotated[LandUsageService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: LandUsageUpdateRequest,
+):
+    land_usage = await service.update_land_usage(uid, data)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("land_usages.updated"),
+        data = land_usage,
+    )
+
+
+@router.delete(
+    "/{uid}",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Land usage not found",
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ApiError,
+            "description": "Land usage is still used by a basin",
+        }
+    }
+)
+async def delete_land_usage(
+    service: Annotated[LandUsageService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    await service.delete_land_usage(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("land_usages.deleted"),
+        data = None,
+    )
