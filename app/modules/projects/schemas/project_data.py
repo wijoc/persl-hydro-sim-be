@@ -27,27 +27,11 @@ class OutputResolution(str, Enum):
     MONTHLY = "monthly"
 
 
-# Fraction 0..1 with step 0.0001, stored as Numeric(5, 4)
-Fraction = Annotated[Decimal, Field(ge = 0, le = 1, max_digits = 5, decimal_places = 4)]
+# Fraction, ET constant types and ET keys are shared with the basin schema
+from app.shared.schemas.hydrology_data import ET_PARAMETER_KEYS, Fraction, EtConstant, NonNegativeEtConstant, PsychrometricConstant
 
 # Initial storage with step 0.0001, stored as Numeric(10, 4)
 InitialStorage = Annotated[Decimal, Field(ge = 0, max_digits = 10, decimal_places = 4)]
-
-# ET constant with step 0.0001, stored as Numeric(5, 4) (max 9.9999)
-EtConstant = Annotated[Decimal, Field(max_digits = 5, decimal_places = 4)]
-PsychrometricConstant = Annotated[Decimal, Field(max_digits = 8, decimal_places = 6)] # FAO-56 shortcut constant is 0.000665
-
-# Optional parameters, fallback to basin default parameters when not provided
-ET_PARAMETER_KEYS = (
-    "soil_heat_flux_density",
-    "shortcut_constant",
-    "correction_factor",
-    "aerodynamic_roughness_multiplier",
-    "static_buoyancy_constant",
-    "wind_sensitivity_scaling_factor",
-    "angstrom_regression_constant",
-    "albedo",
-)
 
 
 class HydrologyParameters(BaseModel):
@@ -65,11 +49,11 @@ class HydrologyParameters(BaseModel):
 
     # ET constants
     soil_heat_flux_density: EtConstant | None = None # can be negative (heat flux out of the soil)
-    shortcut_constant: Annotated[PsychrometricConstant, Field(ge = 0)] | None = None
-    correction_factor: Annotated[EtConstant, Field(ge = 0)] | None = None
-    aerodynamic_roughness_multiplier: Annotated[EtConstant, Field(ge = 0)] | None = None
-    static_buoyancy_constant: Annotated[EtConstant, Field(ge = 0)] | None = None
-    wind_sensitivity_scaling_factor: Annotated[EtConstant, Field(ge = 0)] | None = None
+    shortcut_constant: PsychrometricConstant | None = None
+    correction_factor: NonNegativeEtConstant | None = None
+    aerodynamic_roughness_multiplier: NonNegativeEtConstant | None = None
+    static_buoyancy_constant: NonNegativeEtConstant | None = None
+    wind_sensitivity_scaling_factor: NonNegativeEtConstant | None = None
 
     # Pre processor data / geo astronomical data
     angstrom_regression_constant: Fraction | None = None

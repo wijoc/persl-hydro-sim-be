@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -36,6 +37,26 @@ def upgrade() -> None:
     sa.UniqueConstraint('uid'),
     sa.UniqueConstraint('username')
     )
+    op.create_table('settings',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('uid', sa.UUID(), nullable=False),
+    sa.Column('group', sa.String(length=50), nullable=False),
+    sa.Column('key', sa.String(length=100), nullable=False),
+    sa.Column('value', postgresql.JSONB(none_as_null=True, astext_type=sa.Text()), nullable=True),
+    sa.Column('description', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('created_by', sa.UUID(), nullable=True),
+    sa.Column('updated_by', sa.UUID(), nullable=True),
+    sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['updated_by'], ['users.uid'], ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('key'),
+    sa.UniqueConstraint('uid')
+    )
+    op.create_index(op.f('ix_settings_group'), 'settings', ['group'], unique=False)
+    op.create_index(op.f('ix_settings_created_by'), 'settings', ['created_by'], unique=False)
+    op.create_index(op.f('ix_settings_updated_by'), 'settings', ['updated_by'], unique=False)
     op.create_table('basin_land_usages',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('uid', sa.UUID(), nullable=False),
@@ -133,14 +154,14 @@ def upgrade() -> None:
     sa.Column('runoff_coefficient', sa.Numeric(precision=5, scale=4), nullable=False),
     sa.Column('soil_moisture_capacity_in_mm', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('baseflow_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('soil_heat_flux_density', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('shortcut_constant', sa.Numeric(precision=8, scale=6), nullable=False),
-    sa.Column('correction_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('aerodynamic_roughness_multiplier', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('static_buoyancy_constant', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('wind_sensitivity_scaling_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('angstrom_regression_constant', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('albedo', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('soil_heat_flux_density', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('shortcut_constant', sa.Numeric(precision=8, scale=6), nullable=True),
+    sa.Column('correction_factor', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('aerodynamic_roughness_multiplier', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('static_buoyancy_constant', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('wind_sensitivity_scaling_factor', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('angstrom_regression_constant', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('albedo', sa.Numeric(precision=5, scale=4), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
@@ -412,14 +433,14 @@ def upgrade() -> None:
     sa.Column('soil_moisture_capacity_mm', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('baseflow_factor', sa.Numeric(precision=5, scale=4), nullable=False),
     sa.Column('exposed_surface_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('soil_heat_flux_density', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('shortcut_constant', sa.Numeric(precision=8, scale=6), nullable=False),
-    sa.Column('correction_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('aerodynamic_roughness_multiplier', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('static_buoyancy_constant', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('wind_sensitivity_scaling_factor', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('angstrom_regression_constant', sa.Numeric(precision=5, scale=4), nullable=False),
-    sa.Column('albedo', sa.Numeric(precision=5, scale=4), nullable=False),
+    sa.Column('soil_heat_flux_density', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('shortcut_constant', sa.Numeric(precision=8, scale=6), nullable=True),
+    sa.Column('correction_factor', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('aerodynamic_roughness_multiplier', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('static_buoyancy_constant', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('wind_sensitivity_scaling_factor', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('angstrom_regression_constant', sa.Numeric(precision=5, scale=4), nullable=True),
+    sa.Column('albedo', sa.Numeric(precision=5, scale=4), nullable=True),
     sa.Column('basin_default_parameters', sa.JSON(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
@@ -752,5 +773,9 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_basin_land_usages_deleted_by'), table_name='basin_land_usages')
     op.drop_index(op.f('ix_basin_land_usages_created_by'), table_name='basin_land_usages')
     op.drop_table('basin_land_usages')
+    op.drop_index(op.f('ix_settings_updated_by'), table_name='settings')
+    op.drop_index(op.f('ix_settings_created_by'), table_name='settings')
+    op.drop_index(op.f('ix_settings_group'), table_name='settings')
+    op.drop_table('settings')
     op.drop_table('users')
     # ### end Alembic commands ###

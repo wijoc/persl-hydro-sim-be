@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from app.modules.datasets.schemas.hydrology_data import FAO_ET_DEFAULTS
+from app.shared.schemas.hydrology_data import FAO_ET_DEFAULTS
 
 
 class HydrologyHelper:

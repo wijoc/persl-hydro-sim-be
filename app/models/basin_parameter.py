@@ -21,17 +21,17 @@ class BasinParameters(Base):
     soil_moisture_capacity_in_mm: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     baseflow_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
 
-    # ET Constants
-    soil_heat_flux_density: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    shortcut_constant: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
-    correction_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    aerodynamic_roughness_multiplier: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    static_buoyancy_constant: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    wind_sensitivity_scaling_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    # ET Constants, empty -> fallback to settings, then FAO_ET_DEFAULTS
+    soil_heat_flux_density: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    shortcut_constant: Mapped[Decimal | None] = mapped_column(Numeric(8, 6), nullable=True)
+    correction_factor: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    aerodynamic_roughness_multiplier: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    static_buoyancy_constant: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    wind_sensitivity_scaling_factor: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
 
     # pre processor data / geo astronomical data
-    angstrom_regression_constant: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    albedo: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    angstrom_regression_constant: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    albedo: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=True)

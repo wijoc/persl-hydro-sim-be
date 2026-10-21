@@ -87,6 +87,8 @@ _messages: dict[str, dict[str, str]] = {
         "settings.detail_success": "Setting details retrieved successfully.",
         "settings.updated":        "Settings updated successfully.",
         "settings.not_found":      "Setting not found.",
+        "settings.infiltration_coefficients.list_success": "Infiltration coefficients retrieved successfully.",
+        "settings.infiltration_coefficients.updated":      "Infiltration coefficients updated successfully.",
 
         # Generic / shared
         "general.success":       "Operation completed successfully.",
@@ -169,6 +171,8 @@ _messages: dict[str, dict[str, str]] = {
         "settings.detail_success": "Detail pengaturan berhasil diambil.",
         "settings.updated":        "Pengaturan berhasil diperbarui.",
         "settings.not_found":      "Pengaturan tidak ditemukan.",
+        "settings.infiltration_coefficients.list_success": "Koefisien infiltrasi berhasil diambil.",
+        "settings.infiltration_coefficients.updated":      "Koefisien infiltrasi berhasil diperbarui.",
 
         # Generic / shared
         "general.success":       "Operasi berhasil diselesaikan.",

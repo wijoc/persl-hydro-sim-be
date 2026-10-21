@@ -17,6 +17,7 @@ from .project_basin_parameter import *
 from .project_method_parameter import *
 from .project import *
 from .report import *
+from .setting import *
 from .simulation_metric import *
 from .simulation_parameter import *
 from .simulation import *

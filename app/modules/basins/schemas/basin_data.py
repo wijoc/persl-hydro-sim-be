@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, AliasChoices
 
 from pydantic.alias_generators import to_camel
 
+from app.shared.schemas.hydrology_data import Fraction, EtConstant, NonNegativeEtConstant, PsychrometricConstant
+
 
 class BasinCenterCoordinate(BaseModel):
     model_config = ConfigDict(
@@ -43,14 +45,18 @@ class BasinParameters(BaseModel):
     exposed_surface_factor: Decimal
     runoff_coefficient: Decimal
     baseflow_factor: Decimal
-    soil_heat_flux_density: Decimal
-    shortcut_constant: Decimal
-    correction_factor: Decimal
-    aerodynamic_roughness_multiplier: Decimal
-    static_buoyancy_constant: Decimal
-    wind_sensitivity_scaling_factor: Decimal
-    angstrom_regression_constant: Decimal
-    albedo: Decimal
+
+    # ET constants, optional : empty -> fallback to settings, then FAO_ET_DEFAULTS
+    soil_heat_flux_density: EtConstant | None = None # can be negative (heat flux out of the soil)
+    shortcut_constant: PsychrometricConstant | None = None
+    correction_factor: NonNegativeEtConstant | None = None
+    aerodynamic_roughness_multiplier: NonNegativeEtConstant | None = None
+    static_buoyancy_constant: NonNegativeEtConstant | None = None
+    wind_sensitivity_scaling_factor: NonNegativeEtConstant | None = None
+
+    # Pre processor data / geo astronomical data
+    angstrom_regression_constant: Fraction | None = None
+    albedo: Fraction | None = None
 
 class BasinLandUsages(BaseModel):
     model_config = ConfigDict(

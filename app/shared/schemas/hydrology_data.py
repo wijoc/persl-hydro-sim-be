@@ -1,4 +1,7 @@
 from decimal import Decimal
+from typing import Annotated
+
+from pydantic import Field
 
 
 # FAO standard fallbacks, used when the basin has no value for a constant
@@ -14,3 +17,16 @@ FAO_ET_DEFAULTS = {
     'angstrom_regression_constant': Decimal('0.25'),
     'albedo': Decimal('0.23'),
 }
+
+# ET constant keys, same names as basin_parameters / project_basin_parameters columns
+ET_PARAMETER_KEYS = tuple(FAO_ET_DEFAULTS)
+
+# Fraction 0..1 with step 0.0001
+Fraction = Annotated[Decimal, Field(ge = 0, le = 1, max_digits = 5, decimal_places = 4)]
+
+# ET constant with step 0.0001, max 9.9999
+EtConstant = Annotated[Decimal, Field(max_digits = 5, decimal_places = 4)]
+NonNegativeEtConstant = Annotated[EtConstant, Field(ge = 0)]
+
+# Psychrometric shortcut constant with step 0.000001, FAO-56 value is 0.000665
+PsychrometricConstant = Annotated[Decimal, Field(ge = 0, max_digits = 8, decimal_places = 6)]

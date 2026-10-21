@@ -22,17 +22,17 @@ class ProjectBasinParameter(Base):
     baseflow_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False, default=Decimal(0.3))
     exposed_surface_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False, default=Decimal(0.5))
 
-    # ET Constants
-    soil_heat_flux_density: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    shortcut_constant: Mapped[Decimal] = mapped_column(Numeric(8, 6), nullable=False)
-    correction_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    aerodynamic_roughness_multiplier: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    static_buoyancy_constant: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    wind_sensitivity_scaling_factor: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    # ET Constants, empty -> fallback to settings, then FAO_ET_DEFAULTS
+    soil_heat_flux_density: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    shortcut_constant: Mapped[Decimal | None] = mapped_column(Numeric(8, 6), nullable=True)
+    correction_factor: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    aerodynamic_roughness_multiplier: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    static_buoyancy_constant: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    wind_sensitivity_scaling_factor: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
 
     # pre processor data / geo astronomical data
-    angstrom_regression_constant: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    albedo: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    angstrom_regression_constant: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    albedo: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     
     basin_default_parameters: Mapped[List[str]] = mapped_column(JSON, nullable=False)
 

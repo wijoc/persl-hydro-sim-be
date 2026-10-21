@@ -15,6 +15,7 @@ from app.models.basin_land_usage import BasinLandUsage
 
 from app.modules.basins.schemas.basin_create import BasinCreateRequest
 from app.modules.basins.schemas import BasinUpdateRequest
+from app.shared.schemas.hydrology_data import ET_PARAMETER_KEYS
 
 from app.models.project import Project
 
@@ -272,6 +273,8 @@ class BasinRepository:
             runoff_coefficient = data.base_parameters.runoff_coefficient,
             soil_moisture_capacity_in_mm = data.base_parameters.soil_moisture_capacity,
             baseflow_factor = data.base_parameters.baseflow_factor,
+            # ET constants are optional, empty -> fallback to settings
+            **{key: getattr(data.base_parameters, key) for key in ET_PARAMETER_KEYS},
         )
         self.db.add(params)
 
@@ -340,6 +343,8 @@ class BasinRepository:
                 runoff_coefficient = data.base_parameters.runoff_coefficient,
                 soil_moisture_capacity_in_mm = data.base_parameters.soil_moisture_capacity,
                 baseflow_factor = data.base_parameters.baseflow_factor,
+                # ET constants are optional, empty -> fallback to settings
+                **{key: getattr(data.base_parameters, key) for key in ET_PARAMETER_KEYS},
             )
         )
 
