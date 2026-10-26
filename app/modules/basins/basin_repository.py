@@ -15,6 +15,7 @@ from app.models.basin_land_usage import BasinLandUsage
 
 from app.modules.basins.schemas.basin_create import BasinCreateRequest
 from app.modules.basins.schemas import BasinUpdateRequest
+from app.modules.basins.schemas.basin_data import BasinStatus
 from app.shared.schemas.hydrology_data import ET_PARAMETER_KEYS
 
 from app.models.project import Project
@@ -385,3 +386,21 @@ class BasinRepository:
         )
         result = await self.db.execute(stmt)
         return result.rowcount > 0
+
+    async def get_basin_summary(self) -> dict:
+        has_project = (
+            select(Project.uid)
+            .where(Project.basin_uid == Basin.uid, Project.deleted_at.is_(None))
+            .exists()
+        )
+        stmt = (
+            select(
+                func.count(Basin.uid).label("total_basin"),
+                func.count(Basin.uid).filter(Basin.status == BasinStatus.active.value).label("total_active"),
+                func.count(Basin.uid).filter(Basin.status != BasinStatus.active.value).label("total_inactive"),
+                func.count(Basin.uid).filter(has_project).label("total_basin_with_project"),
+            )
+            .where(Basin.deleted_at.is_(None))
+        )
+        result = await self.db.execute(stmt)
+        return dict(result.one()._mapping)

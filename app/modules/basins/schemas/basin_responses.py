@@ -30,7 +30,6 @@ class BasinResponse(BaseModel):
         validation_alias = AliasChoices("last_updated_at", "lastUpdatedAt", "updated_at", "updatedAt")
     )
 
-
 class BasinListResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -39,7 +38,6 @@ class BasinListResponse(BaseModel):
     )
     data: list[BasinResponse]
     metadata: PaginationResponse
-
 
 class BasinDetailResponse(BaseModel):
     model_config = ConfigDict(
@@ -72,7 +70,6 @@ class BasinDetailResponse(BaseModel):
     soil_types: list[BasinSoilTypes]
     polygons: list[Coordinate] # Keep using decimal and not float to prevent precision loss
 
-
 class BasinOptionResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
@@ -83,7 +80,6 @@ class BasinOptionResponse(BaseModel):
     uid: uuid.UUID
     name: str
 
-
 class BasinOptionMapResponse(BasinOptionResponse):
     country: str
     region: str
@@ -91,3 +87,15 @@ class BasinOptionMapResponse(BasinOptionResponse):
         validation_alias = AliasChoices("area_in_m2", "areaInM2", "area"),
         serialization_alias = "area",
     )
+
+class BasinSummaryResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
+    )
+
+    total_basin: int
+    total_active: int
+    total_inactive: int # draft, inactive, require
+    total_basin_with_project: int

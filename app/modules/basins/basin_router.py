@@ -31,8 +31,8 @@ async def list_basins(
     service: Annotated[BasinService, Depends(_get_service)],
     filters: Annotated[BasinFilter, Depends()]
 ):
-    # Manually extract status to support multiple query params, and handle both : 
-    # status=a&status=b, or 
+    # Manually extract status to support multiple query params, and handle both :
+    # status=a&status=b, or
     # status[]=a&status[]=b
     statuses = request.query_params.getlist("status") + request.query_params.getlist("status[]")
     if statuses:
@@ -49,10 +49,28 @@ async def list_basins(
 
 
 @router.get(
-    "/{uid}", 
+    "/summary",
+    response_model = ApiResponse[BasinSummaryResponse],
+    status_code = status.HTTP_200_OK,
+)
+async def get_basin_summary(
+    service: Annotated[BasinService, Depends(_get_service)],
+):
+    summary = await service.get_basin_summary()
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("basins.summary_success"),
+        data = summary
+    )
+
+
+# Must stay above "/{uid}" so "summary" isn't parsed as a uid
+@router.get(
+    "/{uid}",
     response_model = ApiResponse[BasinDetailResponse],
     status_code = status.HTTP_200_OK,
-    responses = { 
+    responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
@@ -82,7 +100,7 @@ async def get_basin_detail(
     # For documentation and format when send response
     response_model = ApiResponse[BasinCreateResponse],
     status_code = status.HTTP_201_CREATED,
-    responses = { 
+    responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
@@ -103,10 +121,10 @@ async def create_basin(
 
 
 @router.put(
-    "/{uid}", 
+    "/{uid}",
     response_model = ApiResponse[BasinUpdateResponse],
     status_code = status.HTTP_200_OK,
-    responses = { 
+    responses = {
         status.HTTP_422_UNPROCESSABLE_ENTITY: {
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
@@ -153,5 +171,3 @@ async def delete_basin(
         message = message("basins.deleted"),
         data = None,
     )
-
-

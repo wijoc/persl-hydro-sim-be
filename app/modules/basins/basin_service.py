@@ -13,6 +13,7 @@ from app.modules.basins.schemas.basin_responses import (
     BasinResponse,
     BasinOptionResponse,
     BasinOptionMapResponse,
+    BasinSummaryResponse,
 )
 from app.modules.basins.schemas.basin_create import BasinCreateRequest, BasinCreateResponse
 from app.modules.basins.schemas.basin_update import BasinUpdateRequest, BasinUpdateResponse
@@ -71,31 +72,31 @@ class BasinService:
 
         if (view == 'overview') :
             basins_data = await self.repository.select_basins_with_project_count_by_filter(safe_filters)
-            
+
             # --- Data Transformation & Validation ---
-            # 1. `[ ... for basin in basins_data ]` is a Python "list comprehension". 
-            #    It's a concise way to loop over every dictionary in the `basins_data` list 
+            # 1. `[ ... for basin in basins_data ]` is a Python "list comprehension".
+            #    It's a concise way to loop over every dictionary in the `basins_data` list
             #    and create a brand new list from the results.
             #
             # 2. `BasinResponse` is a Pydantic model. Pydantic is used by FastAPI for data validation.
             #
-            # 3. `model_validate(basin)` is a Pydantic v2 function. 
-            #    It takes the raw Python dictionary (`basin`) returned by our repository, 
-            #    checks if it has all the required fields (like uid, name, project_count) with the right types, 
+            # 3. `model_validate(basin)` is a Pydantic v2 function.
+            #    It takes the raw Python dictionary (`basin`) returned by our repository,
+            #    checks if it has all the required fields (like uid, name, project_count) with the right types,
             #    and converts it into a structured `BasinResponse` object (also known as a DTO - Data Transfer Object).
             #
-            # 4. Why do we do this here? 
-            #    Returning fully validated Pydantic objects from the service ensures the Router 
-            #    gets exactly what it expects. It prevents FastAPI from throwing internal 
+            # 4. Why do we do this here?
+            #    Returning fully validated Pydantic objects from the service ensures the Router
+            #    gets exactly what it expects. It prevents FastAPI from throwing internal
             #    "Serialization Errors" when it tries to convert raw database models into JSON for the API response.
             basins = [BasinResponse.model_validate(basin) for basin in basins_data]
-            
+
             # Pagination calculation
             total_results = await self.repository.count_basins_by_filter(safe_filters)
             limit = query_params.limit if query_params.limit > 0 else 10
             total_pages = math.ceil(total_results / limit) if total_results > 0 else 1
             current_page = query_params.page
-            
+
             meta = PaginationResponse(
                 page = current_page,
                 page_size = limit,
@@ -107,7 +108,7 @@ class BasinService:
             # Remove limit and offset if view is option or optionmap
             safe_filters.pop("limit")
             safe_filters.pop("offset")
-            
+
             basins_data = await self.repository.select_basins_option_by_filter(safe_filters)
             if view == "optionmap":
                 return [BasinOptionMapResponse.model_validate(basin) for basin in basins_data], None
@@ -115,10 +116,10 @@ class BasinService:
 
     async def show_basin(self, uid: uuid.UUID) -> BasinDetailResponse:
         basin = await self.repository.get_basin_with_detail_by_uid(uid)
-        
+
         if not basin:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))
-            
+
         return BasinDetailResponse.model_validate(basin)
 
     async def create_basin(self, body: BasinCreateRequest) -> BasinCreateResponse:
@@ -135,7 +136,7 @@ class BasinService:
 
     async def update_basin(self, uid: uuid.UUID, body: BasinUpdateRequest) -> BasinUpdateResponse:
         basin = await self.repository.get_basin_with_detail_by_uid(uid)
-        
+
         if not basin:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))
 
@@ -154,5 +155,9 @@ class BasinService:
         basin = await self.repository.get_by_uid(uid)
         if not basin:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=message('basins.not_found'))
-            
+
         await self.repository.soft_delete_basin(uid)
+
+    async def get_basin_summary(self) -> BasinSummaryResponse:
+        summary = await self.repository.get_basin_summary()
+        return BasinSummaryResponse.model_validate(summary)

@@ -19,6 +19,7 @@ _messages: dict[str, dict[str, str]] = {
         # Basins
         "basins.list_success":   "Basins retrieved successfully.",
         "basins.detail_success": "Basin details retrieved successfully.",
+        "basins.summary_success": "Basin summary retrieved successfully.",
         "basins.created":        "Basin created successfully.",
         "basins.updated":        "Basin updated successfully.",
         "basins.deleted":        "Basin deleted successfully.",
@@ -103,6 +104,7 @@ _messages: dict[str, dict[str, str]] = {
         # Basins
         "basins.list_success":   "Data basin berhasil diambil.",
         "basins.detail_success": "Detail basin berhasil diambil.",
+        "basins.summary_success": "Ringkasan basin berhasil diambil.",
         "basins.created":        "Basin berhasil dibuat.",
         "basins.updated":        "Basin berhasil diperbarui.",
         "basins.deleted":        "Basin berhasil dihapus.",
