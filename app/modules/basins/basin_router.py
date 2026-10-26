@@ -48,6 +48,7 @@ async def list_basins(
     )
 
 
+# Must stay above "/{uid}" so "summary" isn't parsed as a uid
 @router.get(
     "/summary",
     response_model = ApiResponse[BasinSummaryResponse],
@@ -65,7 +66,6 @@ async def get_basin_summary(
     )
 
 
-# Must stay above "/{uid}" so "summary" isn't parsed as a uid
 @router.get(
     "/{uid}",
     response_model = ApiResponse[BasinDetailResponse],

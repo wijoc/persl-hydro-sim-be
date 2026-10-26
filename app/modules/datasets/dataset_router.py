@@ -14,7 +14,7 @@ from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
 
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
-from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetDetailResponse
+from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetDetailResponse, DatasetSummaryResponse
 from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
 from app.shared.schemas import PaginationResponse
@@ -55,7 +55,24 @@ async def get_all_dataset(
 
 
 @router.get(
-    "/{uid}", 
+    "/summary",
+    response_model = ApiResponse[DatasetSummaryResponse],
+    status_code = status.HTTP_200_OK,
+)
+async def get_dataset_summary(
+    service: Annotated[DatasetService, Depends(_get_service)],
+):
+    summary = await service.get_dataset_summary()
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("datasets.summary_success"),
+        data = summary
+    )
+
+
+@router.get(
+    "/{uid}",
     response_model = ApiResponse,
     status_code = status.HTTP_200_OK,
     responses = {
@@ -93,7 +110,7 @@ async def create_dataset(
 
 
 @router.post(
-    "/{uid}/upload", 
+    "/{uid}/upload",
     response_model = ApiResponse,
     status_code = status.HTTP_200_OK,
     responses = {
@@ -118,7 +135,7 @@ async def upload_dataset_timeseries(
 
 
 @router.post(
-    "/{uid}/input-row", 
+    "/{uid}/input-row",
     response_model = ApiResponse,
     status_code = status.HTTP_200_OK,
     responses = {

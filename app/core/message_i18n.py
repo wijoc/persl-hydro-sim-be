@@ -60,6 +60,7 @@ _messages: dict[str, dict[str, str]] = {
         # Datasets
         "datasets.list_success":   "Datasets retrieved successfully.",
         "datasets.detail_success": "Dataset details retrieved successfully.",
+        "datasets.summary_success": "Dataset summary retrieved successfully.",
         "datasets.created":        "Dataset created successfully.",
         "datasets.updated":        "Dataset updated successfully.",
         "datasets.deleted":        "Dataset deleted successfully.",
@@ -145,6 +146,7 @@ _messages: dict[str, dict[str, str]] = {
         # Datasets
         "datasets.list_success":   "Dataset berhasil diambil.",
         "datasets.detail_success": "Detail dataset berhasil diambil.",
+        "datasets.summary_success": "Ringkasan dataset berhasil diambil.",
         "datasets.created":        "Dataset berhasil dibuat.",
         "datasets.updated":        "Dataset berhasil diperbarui.",
         "datasets.deleted":        "Dataset berhasil dihapus.",

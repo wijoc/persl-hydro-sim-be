@@ -4,6 +4,8 @@ from fastapi import HTTPException, status
 import uuid
 from datetime import datetime
 from decimal import Decimal
+import math
+
 
 from app.core.message_i18n import message
 
@@ -12,14 +14,12 @@ from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
 from app.modules.datasets.dataset_repository import DatasetRepository
 
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
-from app.modules.datasets.schemas.dataset_response import DatasetResponse
+from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetSummaryResponse
 from app.modules.datasets.schemas.dataset_data import DatasetStatus, ETSource, InputResolution
 
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
 
-import logging
-import math
 from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
 from app.models.dataset import Dataset
 from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
@@ -27,20 +27,20 @@ from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInp
 
 from app.modules.basins.basin_repository import BasinRepository
 
+import logging
 logger = logging.getLogger(__name__)
 
 class DatasetService:
     def __init__(self, dataset_repository: DatasetRepository, basin_repository: BasinRepository):
         self.dataset_repository = dataset_repository
         self.basin_repository = basin_repository
-        
 
     async def create_dataset(self, data: DatasetCreateRequest) -> DatasetCreateResponse:
         # Check if the basin exists before creating the dataset
         basin = await self.basin_repository.get_by_uid(data.basin_id)
         if not basin:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="basin invalid or basin not found")
-            
+
         # Create dataset database record
         dataset = Dataset(
             name = data.name,
@@ -52,19 +52,18 @@ class DatasetService:
             et_source_type = data.et_source,
             status = DatasetStatus.DRAFT.value
         )
-        
+
         created_dataset = await self.dataset_repository.insert_dataset(dataset)
-        
+
         # Process the uploaded file to populate timeseries
         if data.file and data.file.filename:
             timeseries_service = DatasetTimeseriesService(self.dataset_repository)
             await timeseries_service.upload_dataset_timeseries(created_dataset.uid, data.file)
-        
+
         return DatasetCreateResponse(
             uid = created_dataset.uid,
             name = created_dataset.name
         )
-
 
     async def get_all_dataset(self, query_params: DatasetFilter) -> tuple[list[DatasetResponse], PaginationResponse | None]:
         # Whitelist of allowed sortable columns
@@ -88,14 +87,14 @@ class DatasetService:
         if status_filters := StringUtil.get_valid_enum_values(query_params.status, DatasetStatus):
             safe_filters["status"] = status_filters
 
-        # prepare input resolution filter 
+        # prepare input resolution filter
         if resolution_filters := StringUtil.get_valid_enum_values(query_params.resolution, InputResolution):
             safe_filters["resolution"] = resolution_filters
-            
+
         # prepare et source filter
         if et_source_filters := StringUtil.get_valid_enum_values(query_params.et_source, ETSource):
             safe_filters["et_source"] = et_source_filters
-            
+
         # prepare basin filter
         if query_params.basin:
             safe_filters["basin_uid"] = [b.strip() for b in query_params.basin.split(",") if b.strip()]
@@ -106,7 +105,7 @@ class DatasetService:
 
         total_items = await self.dataset_repository.count_by_filter(safe_filters)
         datasets = await self.dataset_repository.select_by_filter(safe_filters)
-        
+
         # Use model_validate to convert SQLAlchemy models to Pydantic schemas,
         # handling date ranges which might need special logic or direct mapping depending on how DatasetResponse is defined.
         # In dataset_response.py, DateRange has start/end strings.
@@ -114,7 +113,7 @@ class DatasetService:
         for row in datasets:
             ds = row[0]
             basin = row[1] if len(row) > 1 else None
-            
+
             ds_dict = ds.__dict__
             ds_dict["resolution"] = ds.input_resolution
             ds_dict["et_source"] = ds.et_source_type
@@ -128,10 +127,10 @@ class DatasetService:
                     "name": basin.name
                 }
             response_items.append(DatasetResponse.model_validate(ds_dict))
-            
+
         limit = query_params.limit if query_params.limit > 0 else 10
         total_pages = math.ceil(total_items / limit) if total_items > 0 else 1
-        
+
         meta = PaginationResponse(
             page = query_params.page,
             page_size = limit,
@@ -140,12 +139,11 @@ class DatasetService:
         )
         return response_items, meta
 
-
     async def show_dataset(self, uid: uuid.UUID) -> DatasetDetailResponse:
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)
         if not row:
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Dataset not found")
-        
+
         dataset, basin = row
 
         # get timeseries
@@ -208,14 +206,14 @@ class DatasetService:
                     monthly_data.append(record_dict)
                 elif record.resolution == "biweekly":
                     biweekly_data.append(record_dict)
-            
+
             normalized_data = {
                 "monthly": monthly_data
             }
-            
+
             if biweekly_data or str(dataset.input_resolution).lower() in [InputResolution.DAILY.value, InputResolution.BIWEEKLY.value]:
                 normalized_data["biweekly"] = biweekly_data
-                
+
         elif str(dataset.status).lower() == DatasetStatus.NORMALIZED.value:
             normalized_data = {
                 "monthly": [],
@@ -242,20 +240,19 @@ class DatasetService:
 
         return DatasetDetailResponse.model_validate(response_dict)
 
-
     async def trigger_normalization_on_demand(self, uid: uuid.UUID, background_tasks):
         from app.modules.datasets.schemas.dataset_data import NormalizationMode
         dataset = await self.dataset_repository.get_dataset_with_basin_by_uid(uid)
         if not dataset:
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Dataset not found")
-        
+
         # Validation for on-demand
         if dataset.normalization_mode != NormalizationMode.MANUAL.value or dataset.status != DatasetStatus.VALID.value:
             raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = "Dataset is not in a valid state for normalization.")
-            
+
         old_status = dataset.status.value if hasattr(dataset.status, "value") else str(dataset.status)
         await self.dataset_repository.update_status(uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
-        
+
         try:
             # Spawn job via TaskManager so it is registered for monitoring, pause, resume, and stop
             from app.core.scheduler import run_normalization_job
@@ -266,23 +263,26 @@ class DatasetService:
             from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
             et_service = EvapotranspirationService(self.dataset_repository, self.basin_repository)
             background_tasks.add_task(et_service.run_normalization, uid, mode=NormalizationMode.MANUAL.value, old_status=old_status)
-        
-        return True
 
+        return True
 
     async def process_automatic_normalizations(self, background_tasks):
         from app.modules.datasets.schemas.dataset_data import NormalizationMode
         datasets = await self.dataset_repository.get_datasets_for_automatic_normalization()
-        
+
         if not datasets:
             return
-            
+
         from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
         et_service = EvapotranspirationService(self.dataset_repository, self.basin_repository)
-        
+
         for dataset in datasets:
             old_status = dataset.status
             # Update status if not already on queue
             if dataset.status != DatasetStatus.ON_QUEUE_NORMALIZATION.value:
                 await self.dataset_repository.update_status(dataset.uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
-            background_tasks.add_task(et_service.run_normalization, dataset.uid, mode=NormalizationMode.AUTOMATIC.value, old_status=old_status)
+            background_tasks.add_task(et_service.run_normalization, dataset.uid, mode=NormalizationMode.AUTOMATIC.value, old_status = old_status)
+
+    async def get_dataset_summary(self) -> DatasetSummaryResponse:
+        summary = await self.dataset_repository.get_dataset_summary()
+        return DatasetSummaryResponse.model_validate(summary)

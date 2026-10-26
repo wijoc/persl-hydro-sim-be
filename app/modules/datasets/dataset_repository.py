@@ -9,6 +9,10 @@ from app.models.dataset_time_series import DatasetTimeSeries as Timeseries
 from app.models.normalized_time_series import NormalizedTimeSeries
 from app.models.basin import Basin
 from app.models.basin_parameter import BasinParameters
+from app.models.dataset_project_relation import DatasetProjectRelation
+from app.models.project import Project
+
+from app.modules.datasets.schemas.dataset_data import DatasetStatus
 
 import uuid
 
@@ -17,7 +21,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Personal Notes : 
+# Personal Notes :
 # 1. use prefix : select if function return data list
 # 2. use prefix : get if function return single data
 class DatasetRepository:
@@ -27,52 +31,52 @@ class DatasetRepository:
     async def select_all(self) -> list[Dataset]:
         results = await self.db.execute(select(Dataset).where(Dataset.deleted_at.is_(None)).order_by(Dataset.created_at.desc()))
         return results.scalars().all()
-    
+
     # Implement filter for where query
     def _apply_filters(self, stmt, filters: dict):
         if status := filters.get("status"):
             stmt = stmt.where(Dataset.status.in_(status))
-            
+
         if resolution := filters.get("resolution"):
             stmt = stmt.where(Dataset.input_resolution.in_(resolution))
-            
+
         if et_source := filters.get("et_source"):
             stmt = stmt.where(Dataset.et_source_type.in_(et_source))
-            
+
         if basin_uid := filters.get("basin_uid"):
             stmt = stmt.where(Dataset.basin_uid.in_(basin_uid))
-            
+
         if search := filters.get("search"):
             stmt = stmt.where(Dataset.name.ilike(f"%{search}%"))
-            
+
         return stmt
 
     async def select_by_filter(self, filters: dict) -> list[tuple[Dataset, Basin]]:
         stmt = select(Dataset, Basin).outerjoin(Basin, Dataset.basin_uid == Basin.uid).where(Dataset.deleted_at.is_(None))
         stmt = self._apply_filters(stmt, filters)
-            
+
         order_by = filters.get("order_by", "created_at")
         order = filters.get("order", "desc")
         order_column = getattr(Dataset, order_by, Dataset.created_at)
-        
+
         if order.lower() == "desc":
             stmt = stmt.order_by(desc(order_column), desc(Dataset.uid))
         else:
             stmt = stmt.order_by(asc(order_column), asc(Dataset.uid))
-            
+
         limit = filters.get("limit", 10)
         offset = filters.get("offset", 0)
-        
+
         if limit != -1:
             stmt = stmt.offset(offset).limit(limit)
-            
+
         results = await self.db.execute(stmt)
         return list(results.all())
 
     async def count_by_filter(self, filters: dict) -> int:
         stmt = select(func.count(Dataset.id)).where(Dataset.deleted_at.is_(None))
         stmt = self._apply_filters(stmt, filters)
-            
+
         result = await self.db.execute(stmt)
         return result.scalar() or 0
 
@@ -95,15 +99,15 @@ class DatasetRepository:
         await self.db.commit()
         await self.db.refresh(dataset)
         return dataset
-        
+
     async def insert_timeseries_batch(self, timeseries_data: list[dict], history_record: dict | None = None):
         if not timeseries_data:
             return
-            
+
         # Get dataset_uids and dates from the batch
         dataset_uids = list({data["dataset_uid"] for data in timeseries_data})
         dates = list({data["date"] for data in timeseries_data})
-        
+
         # Query existing timeseries for these datasets and dates
         stmt = select(Timeseries).where(
             Timeseries.dataset_uid.in_(dataset_uids),
@@ -111,25 +115,25 @@ class DatasetRepository:
         )
         result = await self.db.execute(stmt)
         existing_records = result.scalars().all()
-        
+
         # Create a mapping (dataset_uid, date, period_index) -> record
         # Note: date from db is datetime, date from payload is date/datetime. Normalize to date string for comparison
         existing_map = {
             (
-                str(r.dataset_uid), 
+                str(r.dataset_uid),
                 r.date.strftime("%Y-%m-%d") if isinstance(r.date, datetime) else str(r.date),
                 r.period_index
             ): r
             for r in existing_records
         }
-        
+
         new_objects = []
         for data in timeseries_data:
             # Handle date format for matching
             d_val = data["date"]
             d_str = d_val.strftime("%Y-%m-%d") if isinstance(d_val, (datetime, datetime.date)) else str(d_val)
             key = (str(data["dataset_uid"]), d_str, data.get("period_index", 0))
-            
+
             if key in existing_map:
                 # Update existing record
                 existing = existing_map[key]
@@ -139,15 +143,15 @@ class DatasetRepository:
             else:
                 # Insert new
                 new_objects.append(Timeseries(**data))
-                
+
         if new_objects:
             self.db.add_all(new_objects)
-        
+
         if history_record:
             from app.models.dataset_time_series_input_history import DatasetTimeSeriesInputHistory
             history_object = DatasetTimeSeriesInputHistory(**history_record)
             self.db.add(history_object)
-            
+
         await self.db.commit()
 
     async def update_dataset_status(self, dataset_uid: uuid.UUID, status: str) -> bool:
@@ -168,10 +172,10 @@ class DatasetRepository:
         )
         result = await self.db.execute(stmt)
         row = result.first()
-        
+
         if not row:
             return None
-            
+
         dataset = row[0]
         dataset.basin_elevation = row[1]
         dataset.basin_center_latitude = row[2]
@@ -189,10 +193,10 @@ class DatasetRepository:
 
     async def insert_penman_data(self, dataset_uid: uuid.UUID, penman_data: dict):
         from app.models.dataset_penman_result import DatasetPenmanResult
-        
+
         # Clear existing penman results for this dataset
         await self.db.execute(delete(DatasetPenmanResult).where(DatasetPenmanResult.dataset_uid == dataset_uid))
-        
+
         objects_to_insert = []
         for date, data in penman_data.items():
             objects_to_insert.append(
@@ -215,18 +219,18 @@ class DatasetRepository:
                     result_net_longwave_radiation = data.get('net_longwave_radiation')
                 )
             )
-        
+
         if objects_to_insert:
             self.db.add_all(objects_to_insert)
-            
+
         await self.db.commit()
 
     async def insert_normalized_aggregated_data(self, dataset_uid: uuid.UUID, normalized_data: dict):
         from app.models.normalized_time_series import NormalizedTimeSeries
-        
+
         # Clear existing normalized data for this dataset
         await self.db.execute(delete(NormalizedTimeSeries).where(NormalizedTimeSeries.dataset_uid == dataset_uid))
-        
+
         objects_to_insert = []
         for resolution, aggr_data in normalized_data.items():
             for month_key, periods in aggr_data.items():
@@ -248,10 +252,10 @@ class DatasetRepository:
                             total_days = data['total_days']
                         )
                     )
-        
+
         if objects_to_insert:
             self.db.add_all(objects_to_insert)
-            
+
         await self.db.commit()
 
     async def get_normalized_data_by_dataset_uid(self, dataset_uid: uuid.UUID | str):
@@ -347,10 +351,10 @@ class DatasetRepository:
         values = {"status": status}
         if normalization_mode:
             values["normalization_mode"] = normalization_mode
-            
+
         if status == "normalized":
             values["normalized_at"] = func.now()
-            
+
         stmt = (
             update(Dataset)
             .where(Dataset.uid == dataset_uid)
@@ -362,11 +366,11 @@ class DatasetRepository:
 
     async def insert_normalization_history(self, dataset_uid: uuid.UUID, mode: str, old_status: str, process_status: str, comment: str | None = None):
         from app.models.dataset_normalization_history import DatasetNormalizationHistory
-        
+
         # truncate comment if too long
         if comment and len(comment) > 500:
             comment = comment[:497] + "..."
-            
+
         history_record = DatasetNormalizationHistory(
             dataset_uid=dataset_uid,
             mode=mode,
@@ -376,3 +380,30 @@ class DatasetRepository:
         )
         self.db.add(history_record)
         await self.db.commit()
+
+    async def get_dataset_summary(self) -> dict:
+        has_project = (
+            select(DatasetProjectRelation.uid)
+            .join(Project, Project.uid == DatasetProjectRelation.project_uid)
+            .where(
+                DatasetProjectRelation.dataset_uid == Dataset.uid,
+                DatasetProjectRelation.deleted_at.is_(None),
+                Project.deleted_at.is_(None),
+            )
+            .exists()
+        )
+        validating = [DatasetStatus.ON_QUEUE_VALIDATION.value, DatasetStatus.VALIDATING.value]
+        normalizing = [DatasetStatus.ON_QUEUE_NORMALIZATION.value, DatasetStatus.NORMALIZING.value]
+        stmt = (
+            select(
+                func.count(Dataset.uid).label("total_datasets"),
+                # Only normalized datasets can be used for simulation
+                func.count(Dataset.uid).filter(Dataset.status == DatasetStatus.NORMALIZED.value).label("total_ready_to_use"),
+                func.count(Dataset.uid).filter(Dataset.status.in_(validating)).label("total_validating"),
+                func.count(Dataset.uid).filter(Dataset.status.in_(normalizing)).label("total_normalizing"),
+                func.count(Dataset.uid).filter(has_project).label("total_datasets_with_project"),
+            )
+            .where(Dataset.deleted_at.is_(None))
+        )
+        result = await self.db.execute(stmt)
+        return dict(result.one()._mapping)

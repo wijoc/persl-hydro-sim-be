@@ -23,7 +23,7 @@ class MetricState(BaseModel):
 
 class DatasetBasinResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
         populate_by_name = True
     )
@@ -34,7 +34,7 @@ class DatasetBasinResponse(BaseModel):
 
 class DatasetTimeseriesResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
         populate_by_name = True
     )
@@ -51,11 +51,11 @@ class DatasetTimeseriesResponse(BaseModel):
     sun_shine_hours: Decimal | None = None
     observed_discharge_q: Decimal | None = None
     status: str
-    
+
 
 class DatasetResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
         populate_by_name = True
     )
@@ -67,11 +67,11 @@ class DatasetResponse(BaseModel):
     resolution: InputResolution
     status: DatasetStatus
     basin: DatasetBasinResponse | None = None
-    
+
 
 class NormalizedDataRecordResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
         populate_by_name = True
     )
@@ -90,7 +90,7 @@ class NormalizedDataRecordResponse(BaseModel):
 
 class NormalizedDataResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
         populate_by_name = True
     )
@@ -100,7 +100,7 @@ class NormalizedDataResponse(BaseModel):
 
 class DatasetDetailResponse(BaseModel):
     model_config = ConfigDict(
-        from_attributes = True, 
+        from_attributes = True,
         alias_generator = to_camel,
         populate_by_name = True
     )
@@ -114,3 +114,16 @@ class DatasetDetailResponse(BaseModel):
     basin: DatasetBasinResponse
     timeseries: list[DatasetTimeseriesResponse]
     normalized: NormalizedDataResponse | None = None
+
+class DatasetSummaryResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
+    )
+
+    total_datasets: int
+    total_ready_to_use: int
+    total_validating: int
+    total_normalizing: int
+    total_datasets_with_project: int
