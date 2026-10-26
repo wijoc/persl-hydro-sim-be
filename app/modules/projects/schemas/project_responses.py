@@ -203,3 +203,17 @@ class ProjectFilterResponse(BaseModel):
 
     method: dict[str, str] | None = None
     resolution: dict[str, str] | None = None
+
+class ProjectSummaryResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
+    )
+
+    total_projects: int
+    total_draft: int
+    total_ready_to_run: int
+    total_running: int
+    total_completed: int
+    total_failed: int

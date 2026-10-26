@@ -15,10 +15,12 @@ from app.modules.projects.schemas.project_responses import (
     ProjectDetailResponse,
     ProjectDetailStructuredResponse,
     ProjectDetailMetricResponse,
+    ProjectSummaryResponse
 )
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 from app.modules.projects.schemas.project_update import ProjectUpdateRequest, ProjectUpdateResponse
 from app.modules.projects.schemas.project_data import ProjectStatus, MethodFilter
+
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
 
@@ -285,3 +287,7 @@ class ProjectService:
             )
 
         return ProjectDetailMetricResponse.model_validate(data)
+
+    async def get_project_summary(self) -> ProjectSummaryResponse:
+        summary = await self.repository.get_project_summary()
+        return ProjectSummaryResponse.model_validate(summary)

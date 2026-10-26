@@ -21,7 +21,7 @@ from app.modules.basins.basin_repository import logger
 from app.modules.basins.schemas import BasinUpdateRequest
 from app.modules.projects.schemas import ProjectUpdateRequest
 from app.modules.projects.schemas.project_create import ProjectCreateRequest
-from app.modules.projects.schemas.project_data import ET_PARAMETER_KEYS
+from app.modules.projects.schemas.project_data import ET_PARAMETER_KEYS, ProjectStatus
 
 import uuid
 
@@ -30,13 +30,13 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Personal Notes : 
+# Personal Notes :
 # 1. use prefix : select if function return data list
 # 2. use prefix : get if function return single data
 class ProjectRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
-    
+
     async def select_all(self) -> list[Project]:
         results = await self.db.executed(select(Project).where(Project.deleted_at.is_(None)).order_by(Project.created_at.desc()))
         return results.scalars().all()
@@ -112,28 +112,28 @@ class ProjectRepository:
         basin_uid = filters.get("basin_uid")
         if basin_uid:
             stmt = stmt.where(Project.basin_uid.in_(basin_uid))
-        
+
         search = filters.get("search")
         if search:
             stmt = stmt.where(Project.name.ilike(f"%{search}%"))
-        
+
         order_by = filters.get("order_by", "created_at")
         order = filters.get("order", "asc")
-        
+
         order_column = getattr(Project, order_by, Project.created_at)
         if order.lower() == "desc":
             stmt = stmt.order_by(desc(order_column), desc(Project.uid))
         else:
             stmt = stmt.order_by(asc(order_column), asc(Project.uid))
-        
+
         offset = filters.get("offset", 0)
         limit = filters.get("limit", 10)
-        
+
         stmt = stmt.offset(offset).limit(limit)
-                
+
 
         result = await self.db.execute(stmt)
-        
+
         projects = []
         for row in result.all():
             row_dict = dict(row._mapping)
@@ -168,7 +168,7 @@ class ProjectRepository:
                 row_dict.pop("dataset_end_date", None)
                 row_dict["dataset"] = None
             projects.append(row_dict)
-            
+
         return projects
 
     async def count_projects_by_filter(self, filters: dict) -> int:
@@ -239,20 +239,20 @@ class ProjectRepository:
         basin_uid = filters.get("basin_uid")
         if basin_uid:
             stmt = stmt.where(Project.basin_uid.in_(basin_uid))
-        
+
         search = filters.get("search")
         if search:
             stmt = stmt.where(Project.name.ilike(f"%{search}%"))
-        
+
         order_by = filters.get("order_by", "created_at")
         order = filters.get("order", "asc")
-        
+
         order_column = getattr(Project, order_by, Project.created_at)
         if order.lower() == "desc":
             stmt = stmt.order_by(desc(order_column), desc(Project.uid))
         else:
             stmt = stmt.order_by(asc(order_column), asc(Project.uid))
-        
+
         offset = filters.get("offset")
         if offset is not None:
             stmt = stmt.offset(offset)
@@ -260,10 +260,10 @@ class ProjectRepository:
         limit = filters.get("limit")
         if limit is not None:
             stmt = stmt.limit(limit)
-                
+
 
         result = await self.db.execute(stmt)
-        
+
         projects = []
         for row in result.all():
             row_dict = dict(row._mapping)
@@ -273,7 +273,7 @@ class ProjectRepository:
                 "name": row_dict.pop("basin_name", None),
             }
             projects.append(row_dict)
-            
+
         return projects
 
     async def check_project_exists(self, project_uid: uuid.UUID) -> bool:
@@ -329,17 +329,17 @@ class ProjectRepository:
 
         result = await self.db.execute(stmt)
         row = result.first()
-        
+
         if not row:
             return None
 
         project_obj = row.Project
         project_dict = {k: v for k, v in project_obj.__dict__.items() if k != "_sa_instance_state"}
-        
+
         project_dict["resolution"] = project_obj.simulation_resolution
         project_dict["methods"] = project_obj.methods
         project_dict["last_simulation_run"] = row.last_simulation_run
-        
+
         if row.parent_project_uid:
             project_dict["parent_project"] = {
                 "uid": row.parent_project_uid,
@@ -359,7 +359,7 @@ class ProjectRepository:
             }
         else:
             project_dict["basin"] = None
-        
+
         # Fetch initial_soil_moisture and initial_groundwater_storage from ProjectMethodParameter
         from decimal import Decimal # Only import for this function
 
@@ -399,7 +399,7 @@ class ProjectRepository:
             "initial_soil_moisture": initial_soil_moisture,
             "initial_groundwater_storage": initial_groundwater_storage,
         }
-        
+
         if row.dataset_uid:
             project_dict["dataset"] = {
                 "uid": row.dataset_uid,
@@ -526,7 +526,7 @@ class ProjectRepository:
             self.db.add(basin_params)
 
         await self.db.execute(delete(ProjectMethodParameter).where(ProjectMethodParameter.project_uid == uid))
-        
+
         for method in data.methods:
             self.db.add(ProjectMethodParameter(
                 uid = uuid.uuid7(),
@@ -561,14 +561,14 @@ class ProjectRepository:
         project = result.scalars().first()
         if not project:
             return None
-            
+
         for key, value in kwargs.items():
             if hasattr(project, key):
                 if key == 'status' and hasattr(value, 'value'):
                     setattr(project, key, value.value)
                 else:
                     setattr(project, key, value)
-            
+
         await self.db.commit()
         await self.db.refresh(project)
         return project
@@ -576,7 +576,7 @@ class ProjectRepository:
 
     # Moving from previously implemented UNION/JOIN query with multiple targeted queries to prevent "Cartesian Explosion".
     # Massive JOINs duplicate parent data for every child row returned over the network (an m*n multiplier effect).
-    # For example: 1 project with 50 scenarios (m=50), each having 50 simulations (n=50), 
+    # For example: 1 project with 50 scenarios (m=50), each having 50 simulations (n=50),
     # would force the database to return 2,500 rows (m * n = 2500) of highly duplicated data.
     # Fetching components individually via IN clauses is significantly faster and more network-efficient.
     async def get_project_structure_components(self, uid: uuid.UUID) -> dict | None:
@@ -678,3 +678,18 @@ class ProjectRepository:
             "status": project_row.status,
             "metrics": dict(result),
         }
+
+    async def get_project_summary(self) -> dict:
+        stmt = (
+            select(
+                func.count(Project.uid).label("total_projects"),
+                func.count(Project.uid).filter(Project.status == ProjectStatus.DRAFT.value).label("total_draft"),
+                func.count(Project.uid).filter(Project.status == ProjectStatus.READY.value).label("total_ready_to_run"),
+                func.count(Project.uid).filter(Project.status == ProjectStatus.RUNNING.value).label("total_running"),
+                func.count(Project.uid).filter(Project.status == ProjectStatus.COMPLETED.value).label("total_completed"),
+                func.count(Project.uid).filter(Project.status == ProjectStatus.FAILED.value).label("total_failed")
+            )
+            .where(Project.deleted_at.is_(None))
+        )
+        result = await self.db.execute(stmt)
+        return dict(result.one()._mapping)

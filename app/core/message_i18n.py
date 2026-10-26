@@ -28,6 +28,7 @@ _messages: dict[str, dict[str, str]] = {
         # Projects
         "projects.list_success":   "Projects retrieved successfully.",
         "projects.detail_success": "Project details retrieved successfully.",
+        "projects.summary_success": "Project summary retrieved successfully.",
         "projects.created":        "Project created successfully.",
         "projects.updated":        "Project updated successfully.",
         "projects.deleted":        "Project deleted successfully.",
@@ -114,6 +115,7 @@ _messages: dict[str, dict[str, str]] = {
         # Projects
         "projects.list_success":   "Project berhasil diambil.",
         "projects.detail_success": "Detail project berhasil diambil.",
+        "projects.summary_success": "Ringkasan project berhasil diambil.",
         "projects.created":        "Project berhasil dibuat.",
         "projects.updated":        "Project berhasil diperbarui.",
         "projects.deleted":        "Project berhasil dihapus.",

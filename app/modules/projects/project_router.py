@@ -18,6 +18,7 @@ from app.modules.projects.schemas.project_responses import (
     ProjectFilterResponse,
     ProjectDetailMetricResponse,
     ProjectDetailStructuredResponse,
+    ProjectSummaryResponse,
 )
 from app.modules.projects.schemas.project_data import MethodFilter, OutputResolution
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
@@ -171,6 +172,24 @@ async def get_project_filter_options(
     )
 
 
+@router.get(
+    "/summary",
+    response_model = ApiResponse[ProjectSummaryResponse],
+    status_code = status.HTTP_200_OK,
+)
+async def get_project_summary(
+    service: Annotated[ProjectService, Depends(_get_service)],
+):
+    summary = await service.get_project_summary()
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("projects.summary_success"),
+        data = summary
+    )
+
+
+# Must stay above "/{uid}" so "summary" isn't parsed as a uid
 @router.get(
     "/{uid}",
     response_model = ApiResponse,
