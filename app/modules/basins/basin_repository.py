@@ -218,21 +218,21 @@ class BasinRepository:
 
         # Get Soil Types
         soil_stmt = (
-            select(BasinSoilType.name.label("label"), BasinSoilTypeRelation.percentage)
+            select(BasinSoilType.uid, BasinSoilType.name, BasinSoilTypeRelation.percentage)
             .join(BasinSoilTypeRelation, BasinSoilType.uid == BasinSoilTypeRelation.soil_type_uid)
             .where(BasinSoilTypeRelation.basin_uid == basin_uid)
         )
         soil_result = await self.db.execute(soil_stmt)
-        basin_dict['soil_types'] = [{"label": row.label, "percentage": row.percentage} for row in soil_result.all()]
+        basin_dict['soil_types'] = [{"uid": row.uid, "name": row.name, "percentage": row.percentage} for row in soil_result.all()]
 
         # Get Land Usages
         land_stmt = (
-            select(BasinLandUsage.name.label("label"), BasinLandUsageRelation.percentage)
+            select(BasinLandUsage.uid, BasinLandUsage.name, BasinLandUsageRelation.percentage)
             .join(BasinLandUsageRelation, BasinLandUsage.uid == BasinLandUsageRelation.land_usage_uid)
             .where(BasinLandUsageRelation.basin_uid == basin_uid)
         )
         land_result = await self.db.execute(land_stmt)
-        basin_dict['land_usages'] = [{"label": row.label, "percentage": row.percentage} for row in land_result.all()]
+        basin_dict['land_usages'] = [{"uid": row.uid, "name": row.name, "percentage": row.percentage} for row in land_result.all()]
 
         return basin_dict
 
@@ -355,7 +355,7 @@ class BasinRepository:
             self.db.add(
                 BasinSoilTypeRelation(
                     basin_uid = basin_uid,
-                    soil_type_uid = soil_type_input.soil_type_uid,
+                    soil_type_uid = soil_type_input.uid,
                     percentage = soil_type_input.percentage,
                 )
             )
@@ -366,7 +366,7 @@ class BasinRepository:
             self.db.add(
                 BasinLandUsageRelation(
                     basin_uid = basin_uid,
-                    land_usage_uid = land_usage_input.land_usage_uid,
+                    land_usage_uid = land_usage_input.uid,
                     percentage = land_usage_input.percentage,
                 )
             )

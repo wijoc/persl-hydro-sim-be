@@ -4,7 +4,7 @@ from numbers import Number
 from typing import Annotated
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field, AliasChoices
+from pydantic import BaseModel, ConfigDict, Field, AliasChoices, PlainSerializer
 
 from pydantic.alias_generators import to_camel
 
@@ -21,15 +21,19 @@ class BasinCenterCoordinate(BaseModel):
     center_latitude: Decimal
     center_longitude: Decimal
 
-class Coordinate(BaseModel): 
+# Decimal keeps the request value as-is, serialized back as a JSON number (not a string)
+# This will handle both input string and number from client0-side
+CoordinateValue = Annotated[Decimal, PlainSerializer(float, return_type = float, when_used = "json")]
+
+class Coordinate(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
         alias_generator = to_camel,
         populate_by_name = True # "True" to allow both alias and regular field name
     )
 
-    latitude: str
-    longitude: str
+    latitude: CoordinateValue
+    longitude: CoordinateValue
 
 class BasinParameters(BaseModel):
     model_config = ConfigDict(
@@ -65,7 +69,8 @@ class BasinLandUsages(BaseModel):
         populate_by_name = True # "True" to allow both alias and regular field name
     )
 
-    label: str
+    uid: uuid.UUID
+    name: str
     percentage: float
 
 class BasinSoilTypes(BaseModel):
@@ -75,7 +80,8 @@ class BasinSoilTypes(BaseModel):
         populate_by_name = True # "True" to allow both alias and regular field name
     )
 
-    label: str
+    uid: uuid.UUID
+    name: str
     percentage: float
 
 class BasinStatus(str, Enum):
