@@ -98,7 +98,7 @@ async def get_dataset_detail(
 @router.post("/", response_model = ApiResponse[DatasetCreateResponse], status_code = status.HTTP_201_CREATED)
 async def create_dataset(
     service: Annotated[DatasetService, Depends(_get_service)],
-    data: DatasetCreateRequest = Depends(),
+    data: Annotated[DatasetCreateRequest, File()],  # multipart form: fields + optional file
 ):
     dataset = await service.create_dataset(data)
     return ApiResponse(
@@ -136,7 +136,7 @@ async def upload_dataset_timeseries(
 
 @router.post(
     "/{uid}/input-row",
-    response_model = ApiResponse,
+    response_model = ApiResponse[DatasetCreateResponse],
     status_code = status.HTTP_200_OK,
     responses = {
         status.HTTP_404_NOT_FOUND: {

@@ -43,10 +43,11 @@ class DatasetService:
 
         # Create dataset database record
         dataset = Dataset(
+            uid = uuid.uuid7(),
             name = data.name,
             basin_uid = data.basin_id,
-            start_date = datetime.strptime(data.start_date, "%Y-%m-%d").date() if data.start_date else None,
-            end_date = datetime.strptime(data.end_date, "%Y-%m-%d").date() if data.end_date else None,
+            start_date = data.start_date,
+            end_date = data.end_date,
             input_resolution = data.resolution,
             normalization_mode = data.normalization_mode,
             et_source_type = data.et_source,
@@ -55,10 +56,13 @@ class DatasetService:
 
         created_dataset = await self.dataset_repository.insert_dataset(dataset)
 
-        # Process the uploaded file to populate timeseries
+        # Process the uploaded file to populate timeseries. The dataset is only flushed so far,
+        # so a rejected file rolls the whole creation back instead of leaving an orphan draft.
         if data.file and data.file.filename:
             timeseries_service = DatasetTimeseriesService(self.dataset_repository)
             await timeseries_service.upload_dataset_timeseries(created_dataset.uid, data.file)
+
+        await self.dataset_repository.commit()
 
         return DatasetCreateResponse(
             uid = created_dataset.uid,

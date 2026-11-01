@@ -11,6 +11,7 @@ from app.models.dataset import Dataset
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
 from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateResponse
 from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode, DatasetTimeSeriesStatus, InputResolution
 
 
@@ -137,7 +138,15 @@ class DatasetTimeseriesService:
         return DatasetDetailResponse.model_validate(response_dict)
 
 
-    async def input_dataset_timeseries(self, uid: uuid.UUID, data: DatasetTimeseriesInputRowRequest) -> DatasetDetailResponse:
+    @staticmethod
+    def _resolve_metric_avg(min_val, max_val, avg_val):
+        """Average of a min / max / avg climate metric: the given avg, else the middle of min and max"""
+        if avg_val is not None: return avg_val
+        if min_val is not None and max_val is not None: return (min_val + max_val) / Decimal(2)
+        return None
+
+
+    async def input_dataset_timeseries(self, uid: uuid.UUID, data: DatasetTimeseriesInputRowRequest) -> DatasetCreateResponse:
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)
         if not row:
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Dataset not found")
@@ -158,63 +167,69 @@ class DatasetTimeseriesService:
         else:
             date_obj = datetime.datetime.now().date()
 
-        if dataset.input_resolution == "biweekly" and data.period_index is None:
-            raise HTTPException(status_code = status.HTTP_422_UNPROCESSABLE_ENTITY, detail="periodIndex is required for biweekly resolution")
-        
+        if dataset.input_resolution == "biweekly" and data.period_index not in (1, 2):
+            raise HTTPException(status_code = status.HTTP_422_UNPROCESSABLE_ENTITY, detail="periodIndex is required for biweekly resolution and must be 1 or 2")
+
         if dataset.input_resolution == "daily" and data.rainy_days is None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="rainyDays is required for daily resolution")
-            
-        if dataset.input_resolution in ["daily", "biweekly"] and data.rainfall is None:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="rainfall is required for daily or biweekly resolution")
-            
+
+        if dataset.input_resolution in ["daily", "biweekly"] and data.rainfall_in_mm is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="rainfallInMm is required for daily or biweekly resolution")
+
         if dataset.input_resolution == "monthly" and data.observed_discharge is None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="observedDischarge is required for monthly resolution")
 
         # Validation based on et_source_type
-        if dataset.et_source_type == "manual" and data.evapotranspiration is None:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="evapotranspiration is required when et_source is manual")
-            
+        if dataset.et_source_type == "manual" and data.evapotranspiration_in_mm is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="evapotranspirationInMm is required when et_source is manual")
+
         if dataset.et_source_type in ["penman-montheit", "penman-mod"] and data.penman is None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="penman is required when et_source is penman-montheit or penman-mod")
 
-        evapotranspiration_in_mm = None
-        if data.evapotranspiration:
-            if data.evapotranspiration.mode == "avg":
-                evapotranspiration_in_mm = data.evapotranspiration.avg
-            elif data.evapotranspiration.mode == "min_max":
-                if data.evapotranspiration.min is not None and data.evapotranspiration.max is not None:
-                    evapotranspiration_in_mm = (data.evapotranspiration.min + data.evapotranspiration.max) / Decimal(2)
-        
+        is_penman = dataset.et_source_type in ["penman-montheit", "penman-mod"]
+        if is_penman and data.rainfall_in_mm is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="rainfallInMm is required when et_source is penman-montheit or penman-mod")
+
+        # Store period index and date the same way file uploads do, so a row entered by hand
+        # updates an uploaded row of the same period instead of duplicating it
+        if dataset.input_resolution == "biweekly":
+            period_index = data.period_index
+            date_obj = date_obj.replace(day = 1 if period_index == 1 else 16)
+        else:
+            period_index = 1
+
+        # Same columns and rules as a file upload: min / max kept as given, avg resolved from them;
+        # ET is stored for manual datasets, climate data for Penman datasets
+        def metric_fields(prefix: str, metric) -> dict:
+            if metric is None:
+                return {f"{prefix}_min": None, f"{prefix}_max": None, f"{prefix}_avg": None}
+            return {
+                f"{prefix}_min": metric.min,
+                f"{prefix}_max": metric.max,
+                f"{prefix}_avg": self._resolve_metric_avg(metric.min, metric.max, metric.avg),
+            }
+
+        penman = data.penman if is_penman else None
         timeseries_uid = uuid.uuid4()
-        
+
         timeseries_record = {
             "uid": timeseries_uid,
             "dataset_uid": uid,
             "date": date_obj,
-            "period_index": data.period_index if data.period_index is not None else 0,
+            "period_index": period_index,
             "rainy_days": data.rainy_days if data.rainy_days is not None else 0,
-            "rainfall_in_mm": data.rainfall,
+            "rainfall_in_mm": data.rainfall_in_mm,
             "observed_discharge_q": data.observed_discharge,
-            "evapotranspiration_in_mm": evapotranspiration_in_mm,
+            "evapotranspiration_in_mm": data.evapotranspiration_in_mm if dataset.et_source_type == "manual" else None,
             "status": DatasetTimeSeriesStatus.VALID.value,
-            "temperature_avg": data.penman.temperature.avg if data.penman and data.penman.temperature.mode == "avg" else None,
-            "temperature_min": data.penman.temperature.min if data.penman and data.penman.temperature.mode == "min_max" else None,
-            "temperature_max": data.penman.temperature.max if data.penman and data.penman.temperature.mode == "min_max" else None,
-            "humidity_percentage_avg": data.penman.humidity.avg if data.penman and data.penman.humidity.mode == "avg" else None,
-            "humidity_percentage_min": data.penman.humidity.min if data.penman and data.penman.humidity.mode == "min_max" else None,
-            "humidity_percentage_max": data.penman.humidity.max if data.penman and data.penman.humidity.mode == "min_max" else None,
-            "wind_speed_avg": data.penman.wind_speed.avg if data.penman and data.penman.wind_speed.mode == "avg" else None,
-            "wind_speed_min": data.penman.wind_speed.min if data.penman and data.penman.wind_speed.mode == "min_max" else None,
-            "wind_speed_max": data.penman.wind_speed.max if data.penman and data.penman.wind_speed.mode == "min_max" else None,
-            "pressure_avg": data.penman.pressure.avg if data.penman and data.penman.pressure.mode == "avg" else None,
-            "pressure_min": data.penman.pressure.min if data.penman and data.penman.pressure.mode == "min_max" else None,
-            "pressure_max": data.penman.pressure.max if data.penman and data.penman.pressure.mode == "min_max" else None,
-            "solar_radiation_avg": data.penman.solar_radiation.avg if data.penman and data.penman.solar_radiation.mode == "avg" else None,
-            "solar_radiation_min": data.penman.solar_radiation.min if data.penman and data.penman.solar_radiation.mode == "min_max" else None,
-            "solar_radiation_max": data.penman.solar_radiation.max if data.penman and data.penman.solar_radiation.mode == "min_max" else None,
-            "sunlight_fraction_avg": data.penman.sunlight_fraction.avg if data.penman and data.penman.sunlight_fraction.mode == "avg" else None,
-            "sunlight_fraction_min": data.penman.sunlight_fraction.min if data.penman and data.penman.sunlight_fraction.mode == "min_max" else None,
-            "sunlight_fraction_max": data.penman.sunlight_fraction.max if data.penman and data.penman.sunlight_fraction.mode == "min_max" else None,
+            **metric_fields("temperature", penman.temperature if penman else None),
+            **metric_fields("humidity_percentage", penman.humidity if penman else None),
+            **metric_fields("wind_speed", penman.wind_speed if penman else None),
+            **metric_fields("pressure", penman.pressure if penman else None),
+            **metric_fields("solar_radiation", penman.solar_radiation if penman else None),
+            **metric_fields("sunlight_fraction", penman.sunlight_fraction if penman else None),
+            **metric_fields("sunshine_hours", penman.sunshine_hours if penman else None),
+            "wind_speed_height": penman.wind_speed_height if penman else None,
         }
 
         history_uid = uuid.uuid4()
@@ -228,7 +243,7 @@ class DatasetTimeseriesService:
         }
 
         await self.dataset_repository.insert_timeseries_batch([timeseries_record], history_record)
-        return await self._show_dataset(uid)
+        return DatasetCreateResponse(uid = dataset.uid, name = dataset.name)
 
 
     def _detect_file_resolution(self, data_rows: list[list[str]]) -> str | None:
@@ -331,7 +346,13 @@ class DatasetTimeseriesService:
         keys = []
         if not start_date or not end_date:
             return keys
-            
+
+        # Dataset dates are stored as timestamps; keys must be plain dates to match parsed file rows
+        if isinstance(start_date, datetime.datetime):
+            start_date = start_date.date()
+        if isinstance(end_date, datetime.datetime):
+            end_date = end_date.date()
+
         curr = start_date
         while curr <= end_date:
             if target_res == "monthly":
@@ -397,16 +418,20 @@ class DatasetTimeseriesService:
         # get expected keys from the file
         expected_keys = self._generate_expected_keys(dataset.start_date, dataset.end_date, dataset.input_resolution)
 
+        # Reject files that share no period with the dataset range, instead of silently marking every row missing
+        if not any(key in aggregated_rows for key in expected_keys):
+            raise HTTPException(
+                status_code = status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail = (
+                    f"File contains no data within the dataset date range "
+                    f"({dataset.start_date.date().isoformat()} to {dataset.end_date.date().isoformat()})"
+                )
+            )
+
         has_missing = False
         has_invalid = False
         timeseries_records = []
         
-        # Resolve ET Penman attributes function
-        def resolve_penman_attributes(min_val, max_val, avg_val):
-            if avg_val is not None: return avg_val
-            if min_val is not None and max_val is not None: return (min_val + max_val) / Decimal(2)
-            return None
-
         # Iterate over expected keys
         for key in expected_keys:
             row_data = aggregated_rows.get(key)
@@ -488,31 +513,31 @@ class DatasetTimeseriesService:
                     # map components
                     record["temperature_min"] = get_val(6)
                     record["temperature_max"] = get_val(7)
-                    record["temperature_avg"] = resolve_penman_attributes(get_val(6), get_val(7), get_val(8))
+                    record["temperature_avg"] = self._resolve_metric_avg(get_val(6), get_val(7), get_val(8))
                     
                     record["humidity_percentage_min"] = get_val(9)
                     record["humidity_percentage_max"] = get_val(10)
-                    record["humidity_percentage_avg"] = resolve_penman_attributes(get_val(9), get_val(10), get_val(11))
+                    record["humidity_percentage_avg"] = self._resolve_metric_avg(get_val(9), get_val(10), get_val(11))
                     
                     record["wind_speed_min"] = get_val(12)
                     record["wind_speed_max"] = get_val(13)
-                    record["wind_speed_avg"] = resolve_penman_attributes(get_val(12), get_val(13), get_val(14))
+                    record["wind_speed_avg"] = self._resolve_metric_avg(get_val(12), get_val(13), get_val(14))
                     
                     record["pressure_min"] = get_val(15)
                     record["pressure_max"] = get_val(16)
-                    record["pressure_avg"] = resolve_penman_attributes(get_val(15), get_val(16), get_val(17))
+                    record["pressure_avg"] = self._resolve_metric_avg(get_val(15), get_val(16), get_val(17))
                     
                     record["solar_radiation_min"] = get_val(18)
                     record["solar_radiation_max"] = get_val(19)
-                    record["solar_radiation_avg"] = resolve_penman_attributes(get_val(18), get_val(19), get_val(20))
+                    record["solar_radiation_avg"] = self._resolve_metric_avg(get_val(18), get_val(19), get_val(20))
                     
                     record["sunlight_fraction_min"] = get_val(21)
                     record["sunlight_fraction_max"] = get_val(22)
-                    record["sunlight_fraction_avg"] = resolve_penman_attributes(get_val(21), get_val(22), get_val(23))
+                    record["sunlight_fraction_avg"] = self._resolve_metric_avg(get_val(21), get_val(22), get_val(23))
                     
                     record["sunshine_hours_min"] = get_val(24)
                     record["sunshine_hours_max"] = get_val(25)
-                    record["sunshine_hours_avg"] = resolve_penman_attributes(get_val(24), get_val(25), get_val(26))
+                    record["sunshine_hours_avg"] = self._resolve_metric_avg(get_val(24), get_val(25), get_val(26))
                     
                     record["wind_speed_height"] = get_val(27)
                     

@@ -15,6 +15,7 @@ from app.models.project import Project
 from app.modules.datasets.schemas.dataset_data import DatasetStatus
 
 import uuid
+from datetime import date, datetime, time, timezone
 
 import logging
 
@@ -95,10 +96,14 @@ class DatasetRepository:
         return list(results.scalars().all())
 
     async def insert_dataset(self, dataset: Dataset) -> Dataset:
+        # Flush only: the caller commits once the whole creation (including file upload) succeeds
         self.db.add(dataset)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(dataset)
         return dataset
+
+    async def commit(self) -> None:
+        await self.db.commit()
 
     async def insert_timeseries_batch(self, timeseries_data: list[dict], history_record: dict | None = None):
         if not timeseries_data:
@@ -106,7 +111,12 @@ class DatasetRepository:
 
         # Get dataset_uids and dates from the batch
         dataset_uids = list({data["dataset_uid"] for data in timeseries_data})
-        dates = list({data["date"] for data in timeseries_data})
+        # Timeseries dates are stored as UTC-midnight timestamps; match them explicitly so the
+        # DB session timezone doesn't shift plain dates when Postgres casts them to timestamptz
+        dates = list({
+            datetime.combine(d, time.min, tzinfo = timezone.utc) if not isinstance(d, datetime) else d
+            for d in (data["date"] for data in timeseries_data)
+        })
 
         # Query existing timeseries for these datasets and dates
         stmt = select(Timeseries).where(
@@ -121,22 +131,25 @@ class DatasetRepository:
         existing_map = {
             (
                 str(r.dataset_uid),
-                r.date.strftime("%Y-%m-%d") if isinstance(r.date, datetime) else str(r.date),
+                r.date.strftime("%Y-%m-%d") if isinstance(r.date, date) else str(r.date),
                 r.period_index
             ): r
             for r in existing_records
         }
 
         new_objects = []
+        # incoming uid -> uid of the existing row it updated, so the history points at a real row
+        updated_uids = {}
         for data in timeseries_data:
             # Handle date format for matching
             d_val = data["date"]
-            d_str = d_val.strftime("%Y-%m-%d") if isinstance(d_val, (datetime, datetime.date)) else str(d_val)
+            d_str = d_val.strftime("%Y-%m-%d") if isinstance(d_val, date) else str(d_val)
             key = (str(data["dataset_uid"]), d_str, data.get("period_index", 0))
 
             if key in existing_map:
                 # Update existing record
                 existing = existing_map[key]
+                updated_uids[data["uid"]] = existing.uid
                 for k, v in data.items():
                     if k != "uid":  # Don't update primary uid
                         setattr(existing, k, v)
@@ -149,6 +162,10 @@ class DatasetRepository:
 
         if history_record:
             from app.models.dataset_time_series_input_history import DatasetTimeSeriesInputHistory
+            history_record = dict(history_record)
+            if history_record.get("timeseries_uid") in updated_uids:
+                history_record["timeseries_uid"] = updated_uids[history_record["timeseries_uid"]]
+                history_record["input_type"] = "update"
             history_object = DatasetTimeSeriesInputHistory(**history_record)
             self.db.add(history_object)
 

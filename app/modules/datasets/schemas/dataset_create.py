@@ -1,17 +1,18 @@
 from decimal import Decimal
 from enum import Enum
 from typing import Annotated
-from datetime import datetime
+from datetime import date
 
 import uuid
 
 from fastapi import UploadFile
 
-from pydantic import BaseModel, ConfigDict, Field, AliasChoices, field_validator
+from pydantic import BaseModel, ConfigDict, Field, AliasChoices, field_validator, ValidationInfo
 from pydantic.alias_generators import to_camel
 
 from app.modules.datasets.schemas.dataset_data import NormalizationMode
 from app.modules.datasets.schemas.dataset_data import ETSource
+from app.modules.datasets.schemas.dataset_data import InputResolution
 
 
 class DatasetCreateRequest(BaseModel):
@@ -24,12 +25,20 @@ class DatasetCreateRequest(BaseModel):
 
     name: str
     basin_id: uuid.UUID
-    start_date: str
-    end_date: str
+    start_date: date
+    end_date: date
     resolution: str
     normalization_mode: str
     et_source: str
     file: UploadFile | None = None
+
+    @field_validator("resolution")
+    @classmethod
+    def validate_resolution(cls, v: str) -> str:
+        valid_resolutions = [e.value for e in InputResolution]
+        if v not in valid_resolutions:
+            raise ValueError(f"Invalid resolution. Allowed values: {valid_resolutions}")
+        return v
 
     @field_validator("normalization_mode")
     @classmethod
@@ -66,7 +75,15 @@ class DatasetCreateRequest(BaseModel):
             raise ValueError("File must have a .csv, .xls, or .xlsx extension.")
             
         return v
-    
+
+    @field_validator("end_date")
+    @classmethod
+    def validate_date_range(cls, v: date, info: ValidationInfo) -> date:
+        start_date = info.data.get("start_date")
+        if start_date and v < start_date:
+            raise ValueError("endDate must be on or after startDate")
+        return v
+
 
 class DatasetCreateResponse(BaseModel):
     model_config = ConfigDict(
