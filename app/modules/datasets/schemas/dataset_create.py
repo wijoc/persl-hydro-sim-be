@@ -13,6 +13,7 @@ from pydantic.alias_generators import to_camel
 from app.modules.datasets.schemas.dataset_data import NormalizationMode
 from app.modules.datasets.schemas.dataset_data import ETSource
 from app.modules.datasets.schemas.dataset_data import InputResolution
+from app.modules.datasets.schemas.dataset_timeseries import validate_timeseries_file
 
 
 class DatasetCreateRequest(BaseModel):
@@ -61,20 +62,7 @@ class DatasetCreateRequest(BaseModel):
     def validate_file_type(cls, v: UploadFile | None) -> UploadFile | None:
         if v is None or not v.filename:
             return v
-            
-        allowed_mimes = [
-            "text/csv", 
-            "application/vnd.ms-excel", 
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        ]
-        
-        if v.content_type not in allowed_mimes:
-            raise ValueError("Invalid file type. Only CSV and Excel files are allowed.")
-            
-        if not v.filename.endswith(('.csv', '.xls', '.xlsx')):
-            raise ValueError("File must have a .csv, .xls, or .xlsx extension.")
-            
-        return v
+        return validate_timeseries_file(v)
 
     @field_validator("end_date")
     @classmethod

@@ -1,8 +1,39 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from fastapi import UploadFile
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from pydantic.alias_generators import to_camel
+
+
+TIMESERIES_FILE_MIMES = (
+    "text/csv",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+)
+TIMESERIES_FILE_EXTENSIONS = (".csv", ".xls", ".xlsx")
+
+
+def validate_timeseries_file(file: UploadFile) -> UploadFile:
+    """File checks shared by dataset create and timeseries upload"""
+    if file.content_type not in TIMESERIES_FILE_MIMES:
+        raise ValueError("Invalid file type. Only CSV and Excel files are allowed.")
+    if not file.filename.endswith(TIMESERIES_FILE_EXTENSIONS):
+        raise ValueError("File must have a .csv, .xls, or .xlsx extension.")
+    return file
+
+
+class DatasetTimeseriesUploadRequest(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed = True)
+
+    file: UploadFile
+
+    @field_validator("file")
+    @classmethod
+    def validate_file_type(cls, v: UploadFile) -> UploadFile:
+        if not v.filename:
+            raise ValueError("file is required")
+        return validate_timeseries_file(v)
 
 
 class PenmanMetricInput(BaseModel):

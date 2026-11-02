@@ -10,7 +10,6 @@ from app.core.message_i18n import message
 from app.models.dataset import Dataset
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
-from app.modules.datasets.schemas.dataset_response import DatasetDetailResponse
 from app.modules.datasets.schemas.dataset_create import DatasetCreateResponse
 from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode, DatasetTimeSeriesStatus, InputResolution
 
@@ -37,105 +36,6 @@ class DatasetTimeseriesService:
             return DatasetStatus.ON_QUEUE_VALIDATION.value
         # One or more rows are invalid — stay in draft until corrected
         return DatasetStatus.DRAFT.value
-
-
-    async def _show_dataset(self, uid: uuid.UUID) -> DatasetDetailResponse:
-        row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)
-        if not row:
-            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail="Dataset not found")
-        dataset, basin = row
-
-        timeseries_records = await self.dataset_repository.get_timeseries_by_dataset_uid(uid)
-        mapped_timeseries = []
-        for ts in timeseries_records:
-            mapped_timeseries.append({
-                "date": ts.date.isoformat() if ts.date else "",
-                "rainfall_in_mm": ts.rainfall_in_mm,
-                "evapotranspiration_in_mm": ts.evapotranspiration_in_mm,
-                "temperature": {
-                    "min": ts.temperature_min,
-                    "max": ts.temperature_max,
-                    "avg": ts.temperature_avg
-                } if any(v is not None for v in (ts.temperature_min, ts.temperature_max, ts.temperature_avg)) else None,
-                "humidity": {
-                    "min": ts.humidity_percentage_min,
-                    "max": ts.humidity_percentage_max,
-                    "avg": ts.humidity_percentage_avg
-                } if any(v is not None for v in (ts.humidity_percentage_min, ts.humidity_percentage_max, ts.humidity_percentage_avg)) else None,
-                "wind_speed": {
-                    "min": ts.wind_speed_min,
-                    "max": ts.wind_speed_max,
-                    "avg": ts.wind_speed_avg
-                } if any(v is not None for v in (ts.wind_speed_min, ts.wind_speed_max, ts.wind_speed_avg)) else None,
-                "pressure": {
-                    "min": ts.pressure_min,
-                    "max": ts.pressure_max,
-                    "avg": ts.pressure_avg
-                } if any(v is not None for v in (ts.pressure_min, ts.pressure_max, ts.pressure_avg)) else None,
-                "solar_radiation": getattr(ts, "solar_radiation", ts.solar_radiation_avg),
-                "sunlight_fraction": getattr(ts, "sunlight_fraction", ts.sunlight_fraction_avg),
-                "sun_shine_hours": getattr(ts, "sun_shine_hours", getattr(ts, "sunshine_hours_avg", None)),
-                "observed_discharge_q": ts.observed_discharge_q,
-                "status": ts.status
-            })
-
-        normalized_records = await self.dataset_repository.get_normalized_data_by_dataset_uid(uid)
-        normalized_data = None
-        if normalized_records:
-            monthly_data = []
-            biweekly_data = []
-            for record in normalized_records:
-                record_dict = {
-                    "date": record.date.isoformat() if record.date else "",
-                    "period_index": record.period_index,
-                    "resolution": record.resolution,
-                    "rainy_days": record.rainy_days,
-                    "rainfall_in_mm": record.rainfall_in_mm,
-                    "evapotranspiration_in_mm": record.evapotranspiration_in_mm,
-                    "temperature": getattr(record, "temperature", getattr(record, "temperature_avg", None)),
-                    "humidity": getattr(record, "humidity", getattr(record, "humidity_percentage_avg", None)),
-                    "wind_speed": getattr(record, "wind_speed", getattr(record, "wind_speed_avg", None)),
-                    "pressure": getattr(record, "pressure", getattr(record, "pressure_avg", None)),
-                    "solar_radiation": record.solar_radiation,
-                    "sunlight_fraction": record.sunlight_fraction,
-                    "sun_shine_hours": record.sun_shine_hours,
-                    "observed_discharge_q": record.observed_discharge_q,
-                    "total_days": record.total_days
-                }
-                if record.resolution == "monthly":
-                    monthly_data.append(record_dict)
-                elif record.resolution == "biweekly":
-                    biweekly_data.append(record_dict)
-            
-            normalized_data = {
-                "monthly": monthly_data
-            }
-            if biweekly_data or str(dataset.input_resolution).lower() in [InputResolution.DAILY.value, InputResolution.BIWEEKLY.value]:
-                normalized_data["biweekly"] = biweekly_data
-        elif str(dataset.status).lower() == DatasetStatus.NORMALIZED.value:
-            normalized_data = {
-                "monthly": [],
-                "biweekly": [] if str(dataset.input_resolution).lower() in [InputResolution.DAILY.value, InputResolution.BIWEEKLY.value] else None
-            }
-
-        response_dict = {
-            "uid": dataset.uid,
-            "name": dataset.name,
-            "et_source": dataset.et_source_type,
-            "date_range": {
-                "start": dataset.start_date.isoformat() if dataset.start_date else "",
-                "end": dataset.end_date.isoformat() if dataset.end_date else ""
-            },
-            "resolution": dataset.input_resolution,
-            "status": dataset.status,
-            "basin": {
-                "uid": basin.uid,
-                "name": basin.name
-            },
-            "timeseries": mapped_timeseries,
-            "normalized": normalized_data
-        }
-        return DatasetDetailResponse.model_validate(response_dict)
 
 
     @staticmethod
@@ -243,6 +143,7 @@ class DatasetTimeseriesService:
         }
 
         await self.dataset_repository.insert_timeseries_batch([timeseries_record], history_record)
+        await self.dataset_repository.commit()
         return DatasetCreateResponse(uid = dataset.uid, name = dataset.name)
 
 
@@ -376,7 +277,7 @@ class DatasetTimeseriesService:
         return keys
 
 
-    async def upload_dataset_timeseries(self, uid: uuid.UUID, file: UploadFile) -> DatasetDetailResponse:
+    async def upload_dataset_timeseries(self, uid: uuid.UUID, file: UploadFile) -> DatasetCreateResponse:
         # Check if dataset exists
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid)
         if not row:
@@ -586,4 +487,6 @@ class DatasetTimeseriesService:
         if new_status != dataset.status:
             await self.dataset_repository.update_dataset_status(uid, new_status)
 
-        return await self._show_dataset(uid)
+        # Timeseries, history and status are written in one transaction
+        await self.dataset_repository.commit()
+        return DatasetCreateResponse(uid = dataset.uid, name = dataset.name)

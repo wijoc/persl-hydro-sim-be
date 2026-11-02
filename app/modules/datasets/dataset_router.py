@@ -16,7 +16,7 @@ from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesSer
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
 from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetDetailResponse, DatasetSummaryResponse
 from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
-from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
+from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest, DatasetTimeseriesUploadRequest
 from app.shared.schemas import PaginationResponse
 
 router = APIRouter(prefix = "/datasets", tags = ["Dataset"])
@@ -110,8 +110,8 @@ async def create_dataset(
 
 
 @router.post(
-    "/{uid}/upload",
-    response_model = ApiResponse,
+    "/{uid}/upload-timeseries",
+    response_model = ApiResponse[DatasetCreateResponse],
     status_code = status.HTTP_200_OK,
     responses = {
         status.HTTP_404_NOT_FOUND: {
@@ -123,9 +123,9 @@ async def create_dataset(
 async def upload_dataset_timeseries(
     service: Annotated[DatasetTimeseriesService, Depends(_get_timeseries_service)],
     uid: uuid.UUID,
-    file: UploadFile = File(...)
+    data: Annotated[DatasetTimeseriesUploadRequest, File()],  # multipart form: required file
 ):
-    dataset = await service.upload_dataset_timeseries(uid, file)
+    dataset = await service.upload_dataset_timeseries(uid, data.file)
     return ApiResponse(
         status = status.HTTP_200_OK,
         success = True,
@@ -135,7 +135,7 @@ async def upload_dataset_timeseries(
 
 
 @router.post(
-    "/{uid}/input-row",
+    "/{uid}/input-timeseries",
     response_model = ApiResponse[DatasetCreateResponse],
     status_code = status.HTTP_200_OK,
     responses = {

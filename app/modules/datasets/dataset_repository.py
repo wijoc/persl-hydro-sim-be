@@ -169,7 +169,8 @@ class DatasetRepository:
             history_object = DatasetTimeSeriesInputHistory(**history_record)
             self.db.add(history_object)
 
-        await self.db.commit()
+        # Flush only: the caller commits once the whole upload / input succeeds
+        await self.db.flush()
 
     async def update_dataset_status(self, dataset_uid: uuid.UUID, status: str) -> bool:
         stmt = (
