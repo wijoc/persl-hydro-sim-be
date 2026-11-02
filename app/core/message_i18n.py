@@ -66,6 +66,9 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.updated":        "Dataset updated successfully.",
         "datasets.deleted":        "Dataset deleted successfully.",
         "datasets.not_found":      "Dataset not found.",
+        "datasets.timeseries_not_found": "Timeseries row not found.",
+        "datasets.timeseries_deleted": "Timeseries row deleted successfully.",
+        "datasets.timeseries_locked": "Timeseries cannot be changed while the dataset is queued for, running or finished normalization.",
 
         # Soil Types
         "soil_types.list_success":   "Soil types retrieved successfully.",
@@ -153,6 +156,9 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.updated":        "Dataset berhasil diperbarui.",
         "datasets.deleted":        "Dataset berhasil dihapus.",
         "datasets.not_found":      "Dataset tidak ditemukan.",
+        "datasets.timeseries_not_found": "Baris timeseries tidak ditemukan.",
+        "datasets.timeseries_deleted": "Baris timeseries berhasil dihapus.",
+        "datasets.timeseries_locked": "Timeseries tidak dapat diubah saat dataset sedang dalam antrean, berjalan, atau selesai normalisasi.",
 
         # Soil Types
         "soil_types.list_success":   "Jenis tanah berhasil diambil.",

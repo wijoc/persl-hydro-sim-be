@@ -109,14 +109,20 @@ async def create_dataset(
     )
 
 
-@router.post(
+@router.patch(
     "/{uid}/upload-timeseries",
     response_model = ApiResponse[DatasetCreateResponse],
     status_code = status.HTTP_200_OK,
+    summary = "Upload timeseries file (merge)",
+    description = "Rows in the file are inserted or updated; existing rows not in the file are kept.",
     responses = {
         status.HTTP_404_NOT_FOUND: {
             "model": ApiNotFound,
             "description": "Dataset not found"
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ApiError,
+            "description": "Dataset is queued for, running or finished normalization"
         }
     }
 )
@@ -134,14 +140,20 @@ async def upload_dataset_timeseries(
     )
 
 
-@router.post(
+@router.put(
     "/{uid}/input-timeseries",
     response_model = ApiResponse[DatasetCreateResponse],
     status_code = status.HTTP_200_OK,
+    summary = "Create or replace one timeseries row",
+    description = "Upsert keyed by date (and periodIndex for biweekly): an existing row of that period is replaced.",
     responses = {
         status.HTTP_404_NOT_FOUND: {
             "model": ApiNotFound,
             "description": "Dataset not found"
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ApiError,
+            "description": "Dataset is queued for, running or finished normalization"
         }
     }
 )
@@ -157,6 +169,40 @@ async def input_dataset_timeseries(
         message = message("dataset.input_timeseries_success"),
         data = dataset
     )
+
+@router.delete(
+    "/{uid}/timeseries/{timeseries_uid}",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    summary = "Delete one timeseries row",
+    description = (
+        "Inside the dataset range : clears the row's values and marks it `missing`; the row and its input history are kept. "
+        "Outside the range : the row is removed."
+    ),
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Dataset or timeseries row not found"
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ApiError,
+            "description": "Dataset is queued for, running or finished normalization"
+        }
+    }
+)
+async def delete_dataset_timeseries(
+    service: Annotated[DatasetTimeseriesService, Depends(_get_timeseries_service)],
+    uid: uuid.UUID,
+    timeseries_uid: uuid.UUID,
+):
+    await service.delete_dataset_timeseries(uid, timeseries_uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("datasets.timeseries_deleted"),
+        data = None
+    )
+
 
 @router.post(
     "/{uid}/normalize",

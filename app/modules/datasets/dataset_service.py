@@ -15,7 +15,7 @@ from app.modules.datasets.dataset_repository import DatasetRepository
 
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
 from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetSummaryResponse
-from app.modules.datasets.schemas.dataset_data import DatasetStatus, ETSource, InputResolution
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus, ETSource, InputResolution
 
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
@@ -157,6 +157,8 @@ class DatasetService:
         mapped_timeseries = []
         for ts in timeseries_records:
             mapped_timeseries.append({
+                # Missing placeholders have nothing to delete, so they expose no uid
+                "uid": None if ts.status == DatasetTimeSeriesStatus.MISSING.value else ts.uid,
                 "date": ts.date.isoformat() if ts.date else "",
                 "rainfall_in_mm": ts.rainfall_in_mm,
                 "evapotranspiration_in_mm": ts.evapotranspiration_in_mm,

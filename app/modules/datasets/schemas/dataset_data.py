@@ -3,16 +3,13 @@ from enum import Enum
 
 class DatasetStatus(str, Enum):
     NORMALIZED = "normalized"
-    VALIDATING = "validating"
     DRAFT = "draft"
     PENDING = "pending"
     VALID = "valid"
     INVALID = "invalid"
     NORMALIZING = "normalizing"
-    ON_QUEUE_VALIDATION = "on-queue-validation"
     ON_QUEUE_NORMALIZATION = "on-queue-normalization"
     ERROR_NORMALIZATION = "normalization-error"
-    ERROR_VALIDATION = "validation-error"
 
 
 class DatasetTimeSeriesStatus(str, Enum):

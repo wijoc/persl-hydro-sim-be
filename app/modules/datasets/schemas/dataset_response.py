@@ -39,6 +39,7 @@ class DatasetTimeseriesResponse(BaseModel):
         populate_by_name = True
     )
 
+    uid: uuid.UUID | None = None
     date: FormattedDatetime
     rainfall_in_mm: Decimal | None = None
     evapotranspiration_in_mm: Decimal | None = None

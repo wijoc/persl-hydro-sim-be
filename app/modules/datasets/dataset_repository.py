@@ -12,7 +12,7 @@ from app.models.basin_parameter import BasinParameters
 from app.models.dataset_project_relation import DatasetProjectRelation
 from app.models.project import Project
 
-from app.modules.datasets.schemas.dataset_data import DatasetStatus
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus
 
 import uuid
 from datetime import date, datetime, time, timezone
@@ -81,12 +81,15 @@ class DatasetRepository:
         result = await self.db.execute(stmt)
         return result.scalar() or 0
 
-    async def get_dataset_and_basin_by_uid(self, uid: uuid.UUID) -> tuple[Dataset, Basin] | None:
+    async def get_dataset_and_basin_by_uid(self, uid: uuid.UUID, for_update: bool = False) -> tuple[Dataset, Basin] | None:
         stmt = (
             select(Dataset, Basin)
             .join(Basin, Dataset.basin_uid == Basin.uid)
             .where(Dataset.uid == uid, Dataset.deleted_at.is_(None))
         )
+        if for_update:
+            # Lock only the dataset row, held until the caller commits
+            stmt = stmt.with_for_update(of = Dataset)
         result = await self.db.execute(stmt)
         return result.first()
 
@@ -147,6 +150,9 @@ class DatasetRepository:
             key = (str(data["dataset_uid"]), d_str, data.get("period_index", 0))
 
             if key in existing_map:
+                # A missing placeholder never overwrites a stored row (uploads merge into existing data)
+                if data.get("status") == DatasetTimeSeriesStatus.MISSING.value:
+                    continue
                 # Update existing record
                 existing = existing_map[key]
                 updated_uids[data["uid"]] = existing.uid
@@ -161,16 +167,42 @@ class DatasetRepository:
             self.db.add_all(new_objects)
 
         if history_record:
-            from app.models.dataset_time_series_input_history import DatasetTimeSeriesInputHistory
             history_record = dict(history_record)
             if history_record.get("timeseries_uid") in updated_uids:
                 history_record["timeseries_uid"] = updated_uids[history_record["timeseries_uid"]]
                 history_record["input_type"] = "update"
-            history_object = DatasetTimeSeriesInputHistory(**history_record)
-            self.db.add(history_object)
+            await self.insert_timeseries_history(history_record)
 
         # Flush only: the caller commits once the whole upload / input succeeds
         await self.db.flush()
+
+    async def get_timeseries_by_uid(self, dataset_uid: uuid.UUID, timeseries_uid: uuid.UUID) -> Timeseries | None:
+        stmt = select(Timeseries).where(Timeseries.uid == timeseries_uid, Timeseries.dataset_uid == dataset_uid)
+        result = await self.db.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def delete_timeseries(self, row: Timeseries) -> None:
+        await self.db.delete(row)
+        await self.db.flush()
+
+    async def insert_timeseries_history(self, history_record: dict) -> None:
+        from app.models.dataset_time_series_input_history import DatasetTimeSeriesInputHistory
+        self.db.add(DatasetTimeSeriesInputHistory(**history_record))
+        await self.db.flush()
+
+    async def count_timeseries_by_status(self, dataset_uid: uuid.UUID, start_date: datetime, end_date: datetime) -> dict[str, int]:
+        """Row count per timeseries status within the dataset date range"""
+        stmt = (
+            select(Timeseries.status, func.count())
+            .where(
+                Timeseries.dataset_uid == dataset_uid,
+                Timeseries.date >= start_date,
+                Timeseries.date <= end_date,
+            )
+            .group_by(Timeseries.status)
+        )
+        result = await self.db.execute(stmt)
+        return {row_status: count for row_status, count in result.all()}
 
     async def update_dataset_status(self, dataset_uid: uuid.UUID, status: str) -> bool:
         stmt = (
@@ -410,14 +442,14 @@ class DatasetRepository:
             )
             .exists()
         )
-        validating = [DatasetStatus.ON_QUEUE_VALIDATION.value, DatasetStatus.VALIDATING.value]
         normalizing = [DatasetStatus.ON_QUEUE_NORMALIZATION.value, DatasetStatus.NORMALIZING.value]
         stmt = (
             select(
                 func.count(Dataset.uid).label("total_datasets"),
                 # Only normalized datasets can be used for simulation
                 func.count(Dataset.uid).filter(Dataset.status == DatasetStatus.NORMALIZED.value).label("total_ready_to_use"),
-                func.count(Dataset.uid).filter(Dataset.status.in_(validating)).label("total_validating"),
+                # Datasets still needing data (none yet, or missing / invalid rows); kept under the existing API field name
+                func.count(Dataset.uid).filter(Dataset.status.in_([DatasetStatus.DRAFT.value, DatasetStatus.INVALID.value])).label("total_validating"),
                 func.count(Dataset.uid).filter(Dataset.status.in_(normalizing)).label("total_normalizing"),
                 func.count(Dataset.uid).filter(has_project).label("total_datasets_with_project"),
             )
