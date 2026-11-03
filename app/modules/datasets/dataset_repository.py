@@ -105,6 +105,22 @@ class DatasetRepository:
         await self.db.refresh(dataset)
         return dataset
 
+    async def copy_timeseries(self, source_uid: uuid.UUID, target_uid: uuid.UUID) -> int:
+        """Copy every timeseries :
+
+            Copy each row of one dataset into another in a single INSERT ... SELECT.
+            One statement reads one snapshot, so concurrent writes on the source never split the copy.
+        """
+        skipped = {"id", "uid", "dataset_uid", "created_at", "updated_at", "deleted_at"}
+        columns = [c.name for c in Timeseries.__table__.columns if c.name not in skipped]
+        source = (
+            select(func.uuidv7(), literal(target_uid, Timeseries.__table__.c.dataset_uid.type), *[Timeseries.__table__.c[c] for c in columns])
+            .where(Timeseries.dataset_uid == source_uid, Timeseries.deleted_at.is_(None))
+        )
+        stmt = Timeseries.__table__.insert().from_select(["uid", "dataset_uid", *columns], source)
+        result = await self.db.execute(stmt)
+        return result.rowcount
+
     async def commit(self) -> None:
         await self.db.commit()
 
@@ -240,6 +256,21 @@ class DatasetRepository:
 
     async def update_status(self, dataset_uid: uuid.UUID, status: str) -> bool:
         return await self.update_dataset_status(dataset_uid, status)
+
+    async def queue_valid_for_normalization(self, dataset_uid: uuid.UUID) -> bool:
+        """Move a dataset from valid to on-queue-normalization in one UPDATE query.
+
+            Returns False when the dataset is no longer valid, e.g. a timeseries write moved it
+            back to draft after the caller read it, so half-edited data is never queued.
+        """
+        stmt = (
+            update(Dataset)
+            .where(Dataset.uid == dataset_uid, Dataset.status == DatasetStatus.VALID.value)
+            .values(status = DatasetStatus.ON_QUEUE_NORMALIZATION.value)
+        )
+        result = await self.db.execute(stmt)
+        await self.commit()
+        return result.rowcount > 0
 
     async def insert_penman_data(self, dataset_uid: uuid.UUID, penman_data: dict):
         from app.models.dataset_penman_result import DatasetPenmanResult

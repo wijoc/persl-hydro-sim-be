@@ -20,7 +20,7 @@ from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTime
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
 
-from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest
 from app.models.dataset import Dataset
 from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
@@ -61,6 +61,38 @@ class DatasetService:
         if data.file and data.file.filename:
             timeseries_service = DatasetTimeseriesService(self.dataset_repository)
             await timeseries_service.upload_dataset_timeseries(created_dataset.uid, data.file)
+
+        await self.dataset_repository.commit()
+
+        return DatasetCreateResponse(
+            uid = created_dataset.uid,
+            name = created_dataset.name
+        )
+
+    async def duplicate_dataset(self, uid: uuid.UUID, data: DatasetDuplicateRequest) -> DatasetCreateResponse:
+        # Lock the source so its range or rows can't change between reading it and copying its rows
+        row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid, for_update = True)
+        if not row:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("datasets.not_found"))
+        source, _ = row
+
+        copy_suffix = " (copy)"
+        dataset = Dataset(
+            uid = uuid.uuid7(),
+            name = data.name or source.name[:255 - len(copy_suffix)] + copy_suffix,
+            basin_uid = source.basin_uid,
+            start_date = source.start_date,
+            end_date = source.end_date,
+            input_resolution = source.input_resolution,
+            normalization_mode = source.normalization_mode,
+            et_source_type = source.et_source_type,
+            status = DatasetStatus.DRAFT.value
+        )
+        created_dataset = await self.dataset_repository.insert_dataset(dataset)
+
+        # A copy always starts as a draft, also with rows; validation takes it out of draft
+        if data.include_timeseries:
+            await self.dataset_repository.copy_timeseries(source.uid, created_dataset.uid)
 
         await self.dataset_repository.commit()
 
@@ -235,6 +267,7 @@ class DatasetService:
                 "end": dataset.end_date.isoformat() if dataset.end_date else ""
             },
             "resolution": dataset.input_resolution,
+            "normalization_mode": dataset.normalization_mode,
             "status": dataset.status,
             "basin": {
                 "uid": basin.uid,
@@ -253,11 +286,15 @@ class DatasetService:
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = "Dataset not found")
 
         # Validation for on-demand
-        if dataset.normalization_mode != NormalizationMode.MANUAL.value or dataset.status != DatasetStatus.VALID.value:
-            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = "Dataset is not in a valid state for normalization.")
+        if dataset.normalization_mode != NormalizationMode.MANUAL.value:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("datasets.normalize_automatic"))
+        if dataset.status != DatasetStatus.VALID.value:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("datasets.normalize_not_valid").format(status = dataset.status))
 
         old_status = dataset.status.value if hasattr(dataset.status, "value") else str(dataset.status)
-        await self.dataset_repository.update_status(uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
+        if not await self.dataset_repository.queue_valid_for_normalization(uid):
+            # A timeseries write moved it out of valid since the check above
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("datasets.normalize_not_valid").format(status = DatasetStatus.DRAFT.value))
 
         try:
             # Spawn job via TaskManager so it is registered for monitoring, pause, resume, and stop
@@ -284,9 +321,10 @@ class DatasetService:
 
         for dataset in datasets:
             old_status = dataset.status
-            # Update status if not already on queue
+            # Queue valid datasets; skip one a timeseries write moved out of valid since the select
             if dataset.status != DatasetStatus.ON_QUEUE_NORMALIZATION.value:
-                await self.dataset_repository.update_status(dataset.uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
+                if not await self.dataset_repository.queue_valid_for_normalization(dataset.uid):
+                    continue
             background_tasks.add_task(et_service.run_normalization, dataset.uid, mode=NormalizationMode.AUTOMATIC.value, old_status = old_status)
 
     async def get_dataset_summary(self) -> DatasetSummaryResponse:

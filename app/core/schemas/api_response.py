@@ -37,7 +37,7 @@ class ApiError(BaseModel):
     status: int
     success: bool = False
     message: str
-    errors: dict[str, list[str]] | None = None
+    errors: dict[str, list[str] | int] | None = None
 
 class ApiNotFound(BaseModel): 
     model_config = ConfigDict(

@@ -68,6 +68,13 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.not_found":      "Dataset not found.",
         "datasets.timeseries_not_found": "Timeseries row not found.",
         "datasets.timeseries_deleted": "Timeseries row deleted successfully.",
+        "datasets.duplicated": "Dataset duplicated successfully.",
+        "datasets.validated": "Dataset validated successfully; it is now valid.",
+        "datasets.validated_queued": "Dataset validated successfully; it is queued for normalization.",
+        "datasets.normalize_automatic": "Automatic-mode datasets are normalized by the scheduler; validate the dataset to queue it.",
+        "datasets.normalize_not_valid": "Dataset must be valid to normalize; current status: {status}.",
+        "datasets.validate_incomplete": "Dataset is incomplete: {missing} missing and {invalid} invalid periods.",
+        "datasets.validate_locked": "Dataset cannot be validated while it is queued for, running or finished normalization.",
         "datasets.timeseries_locked": "Timeseries cannot be changed while the dataset is queued for, running or finished normalization.",
 
         # Soil Types
@@ -158,6 +165,13 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.not_found":      "Dataset tidak ditemukan.",
         "datasets.timeseries_not_found": "Baris timeseries tidak ditemukan.",
         "datasets.timeseries_deleted": "Baris timeseries berhasil dihapus.",
+        "datasets.duplicated": "Dataset berhasil diduplikasi.",
+        "datasets.validated": "Dataset berhasil divalidasi dan kini valid.",
+        "datasets.validated_queued": "Dataset berhasil divalidasi dan masuk antrean normalisasi.",
+        "datasets.normalize_automatic": "Dataset mode otomatis dinormalisasi oleh scheduler; validasi dataset untuk memasukkannya ke antrean.",
+        "datasets.normalize_not_valid": "Dataset harus valid untuk dinormalisasi; status saat ini: {status}.",
+        "datasets.validate_incomplete": "Dataset belum lengkap: {missing} periode kosong dan {invalid} periode tidak valid.",
+        "datasets.validate_locked": "Dataset tidak dapat divalidasi saat sedang dalam antrean, berjalan, atau selesai normalisasi.",
         "datasets.timeseries_locked": "Timeseries tidak dapat diubah saat dataset sedang dalam antrean, berjalan, atau selesai normalisasi.",
 
         # Soil Types

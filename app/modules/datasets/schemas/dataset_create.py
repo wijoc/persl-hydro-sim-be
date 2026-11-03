@@ -10,7 +10,7 @@ from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, AliasChoices, field_validator, ValidationInfo
 from pydantic.alias_generators import to_camel
 
-from app.modules.datasets.schemas.dataset_data import NormalizationMode
+from app.modules.datasets.schemas.dataset_data import NormalizationMode, DatasetStatus
 from app.modules.datasets.schemas.dataset_data import ETSource
 from app.modules.datasets.schemas.dataset_data import InputResolution
 from app.modules.datasets.schemas.dataset_timeseries import validate_timeseries_file
@@ -82,3 +82,18 @@ class DatasetCreateResponse(BaseModel):
 
     uid: uuid.UUID
     name: str
+
+class DatasetValidateResponse(DatasetCreateResponse):
+    status: DatasetStatus
+
+
+class DatasetDuplicateRequest(BaseModel):
+    model_config = ConfigDict(
+        alias_generator = to_camel,
+        populate_by_name = True,
+        extra = "forbid",
+        str_strip_whitespace = True,
+    )
+
+    name: Annotated[str | None, Field(min_length = 1, max_length = 255)] = None
+    include_timeseries: bool = False

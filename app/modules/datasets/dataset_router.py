@@ -14,8 +14,9 @@ from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
 
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
+from app.modules.datasets.schemas.dataset_data import DatasetStatus
 from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetDetailResponse, DatasetSummaryResponse
-from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest, DatasetValidateResponse
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest, DatasetTimeseriesUploadRequest
 from app.shared.schemas import PaginationResponse
 
@@ -109,12 +110,76 @@ async def create_dataset(
     )
 
 
+@router.post(
+    "/{uid}/duplicate",
+    response_model = ApiResponse[DatasetCreateResponse],
+    status_code = status.HTTP_201_CREATED,
+    summary = "Duplicate a dataset",
+    description = (
+        "Duplicates a dataset and its timeseries. The new dataset is always a `draft` and has no normalized output or input history. "
+        "Params `includeTimeseries`, if true : every timeseries row is copied too. The copy is always a `draft`;"
+        "use the validate endpoint to check it. Normalized output and input history are never copied."
+    ),
+    responses = {
+        status.HTTP_404_NOT_FOUND: {
+            "model": ApiNotFound,
+            "description": "Dataset not found"
+        }
+    }
+)
+async def duplicate_dataset(
+    service: Annotated[DatasetService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: DatasetDuplicateRequest | None = None,
+):
+    dataset = await service.duplicate_dataset(uid, data or DatasetDuplicateRequest())
+    return ApiResponse(
+        status = status.HTTP_201_CREATED,
+        success = True,
+        message = message("datasets.duplicated"),
+        data = dataset,
+    )
+
+
+@router.post(
+    "/{uid}/validate",
+    response_model = ApiResponse[DatasetValidateResponse],
+    status_code = status.HTTP_200_OK,
+    summary = "Validate a dataset (draft / invalid -> valid or queued)",
+    description = (
+        "Checks that every period in the dataset range has a valid row. Complete, automatic mode: the status becomes "
+        "`on-queue-normalization` and the scheduler runs it on its next poll. Complete, manual mode: the status becomes "
+        "`valid` and waits for the normalize endpoint. "
+        "Incomplete: the status becomes `invalid` and the request fails with 422 and the counts. "
+        "Any later timeseries write puts the dataset back in `draft`."
+    ),
+    responses = {
+        status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Dataset not found"},
+        status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Dataset is queued for, running or finished normalization"},
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Missing or invalid periods; status set to invalid"},
+    }
+)
+async def validate_dataset(
+    service: Annotated[DatasetTimeseriesService, Depends(_get_timeseries_service)],
+    uid: uuid.UUID,
+):
+    dataset = await service.validate_dataset(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message(
+            "datasets.validated_queued" if dataset.status == DatasetStatus.ON_QUEUE_NORMALIZATION else "datasets.validated"
+        ),
+        data = dataset,
+    )
+
+
 @router.patch(
     "/{uid}/upload-timeseries",
     response_model = ApiResponse[DatasetCreateResponse],
     status_code = status.HTTP_200_OK,
     summary = "Upload timeseries file (merge)",
-    description = "Rows in the file are inserted or updated; existing rows not in the file are kept.",
+    description = "Rows in the file are inserted or updated; existing rows not in the file are kept. The dataset goes back to `draft`.",
     responses = {
         status.HTTP_404_NOT_FOUND: {
             "model": ApiNotFound,
@@ -145,7 +210,7 @@ async def upload_dataset_timeseries(
     response_model = ApiResponse[DatasetCreateResponse],
     status_code = status.HTTP_200_OK,
     summary = "Create or replace one timeseries row",
-    description = "Upsert keyed by date (and periodIndex for biweekly): an existing row of that period is replaced.",
+    description = "Upsert keyed by date (and periodIndex for biweekly): an existing row of that period is replaced. The dataset goes back to `draft`.",
     responses = {
         status.HTTP_404_NOT_FOUND: {
             "model": ApiNotFound,
@@ -177,7 +242,8 @@ async def input_dataset_timeseries(
     summary = "Delete one timeseries row",
     description = (
         "Inside the dataset range : clears the row's values and marks it `missing`; the row and its input history are kept. "
-        "Outside the range : the row is removed."
+        "Outside the range : the row is removed. Either way the dataset goes back to `draft`; "
+        "deleting a row that is already `missing` changes nothing."
     ),
     responses = {
         status.HTTP_404_NOT_FOUND: {
@@ -215,7 +281,7 @@ async def delete_dataset_timeseries(
         },
         status.HTTP_400_BAD_REQUEST: {
             "model": ApiError,
-            "description": "Dataset is not in a valid state"
+            "description": "Dataset is in automatic mode (the scheduler normalizes it) or is not valid"
         }
     }
 )

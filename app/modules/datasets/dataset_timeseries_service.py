@@ -10,30 +10,13 @@ from app.core.message_i18n import message
 from app.models.dataset import Dataset
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
-from app.modules.datasets.schemas.dataset_create import DatasetCreateResponse
-from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode, DatasetTimeSeriesStatus, InputResolution
+from app.modules.datasets.schemas.dataset_create import DatasetCreateResponse, DatasetValidateResponse
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus, InputResolution, NormalizationMode
 
 
 class DatasetTimeseriesService:
     def __init__(self, dataset_repository: DatasetRepository):
         self.dataset_repository = dataset_repository
-
-
-    def _resolve_upload_status(
-        self,
-        normalization_mode: str,
-        is_all_rows_valid: bool,
-        is_all_data_inputted: bool,
-    ) -> str:
-        """Return the next dataset status based on file-upload validation results."""
-        if is_all_rows_valid and is_all_data_inputted:
-            if normalization_mode == NormalizationMode.AUTOMATIC.value:
-                return DatasetStatus.ON_QUEUE_NORMALIZATION.value
-            elif normalization_mode == NormalizationMode.MANUAL.value:
-                # Ready for on-demand normalization, which only accepts VALID datasets
-                return DatasetStatus.VALID.value
-        # At least one missing or invalid row — the data must be completed or corrected
-        return DatasetStatus.INVALID.value
 
 
     # Value columns of a period without data: a gap in an upload, or a deleted row
@@ -74,18 +57,18 @@ class DatasetTimeseriesService:
         DatasetStatus.NORMALIZED.value,
     )
 
-    async def _get_editable_dataset(self, uid: uuid.UUID) -> tuple[Dataset, object]:
-        """Load and lock the dataset for a timeseries write; reject it while timeseries are read-only.
+    async def _get_editable_dataset(self, uid: uuid.UUID, locked_message: str = "datasets.timeseries_locked") -> tuple[Dataset, object]:
+        """Load and lock the dataset for a timeseries write or validation; reject it while timeseries are read-only.
 
-        The row lock serializes writes to one dataset, so each status re-check sees the rows
-        committed by the previous write, and normalization cannot start mid-write.
+        The row lock serializes writes and validations on one dataset, so a validation always checks
+        the rows committed by the previous write, and normalization cannot start mid-write.
         """
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid, for_update = True)
         if not row:
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("datasets.not_found"))
         dataset, basin = row
         if dataset.status in self.LOCKED_STATUSES:
-            raise HTTPException(status_code = status.HTTP_409_CONFLICT, detail = message("datasets.timeseries_locked"))
+            raise HTTPException(status_code = status.HTTP_409_CONFLICT, detail = message(locked_message))
         return dataset, basin
 
     @staticmethod
@@ -99,17 +82,45 @@ class DatasetTimeseriesService:
             return start.replace(day = 1), end.replace(day = 16)
         return start, end
 
-    async def _refresh_status(self, dataset: Dataset) -> None:
-        """Re-evaluate the dataset status from all its stored rows within the period range."""
+    @staticmethod
+    def _mark_draft(dataset: Dataset) -> None:
+        """Any timeseries write puts the dataset back in draft; only validation takes it out."""
+        dataset.status = DatasetStatus.DRAFT.value
+
+    async def validate_dataset(self, uid: uuid.UUID) -> DatasetValidateResponse:
+        """Check that every period in range has a valid row, otherwise -> invalid (422).
+
+        Complete: automatic mode -> on-queue-normalization, run by the scheduler's next poll;
+        manual mode -> valid, waiting for the normalize endpoint.
+        """
+        dataset, _ = await self._get_editable_dataset(uid, locked_message = "datasets.validate_locked")
+
         counts = await self.dataset_repository.count_timeseries_by_status(dataset.uid, *self._period_range(dataset))
         expected = len(self._generate_expected_keys(dataset.start_date, dataset.end_date, dataset.input_resolution))
-        new_status = self._resolve_upload_status(
-            dataset.normalization_mode,
-            is_all_rows_valid = counts.get(DatasetTimeSeriesStatus.INVALID.value, 0) == 0,
-            is_all_data_inputted = counts.get(DatasetTimeSeriesStatus.VALID.value, 0) >= expected,
+        invalid = counts.get(DatasetTimeSeriesStatus.INVALID.value, 0)
+        # Periods without a valid or invalid row: missing placeholders and periods never stored
+        missing = max(expected - counts.get(DatasetTimeSeriesStatus.VALID.value, 0) - invalid, 0)
+
+        if missing or invalid:
+            dataset.status = DatasetStatus.INVALID.value
+            # The invalid status is kept although the request is rejected
+            await self.dataset_repository.commit()
+            raise HTTPException(
+                status_code = status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail = {
+                    "message": message("datasets.validate_incomplete").format(missing = missing, invalid = invalid),
+                    "errors": {"missing": missing, "invalid": invalid},
+                },
+            )
+
+        # Queued straight away in automatic mode: the status is locked from here, so no write lands before the run
+        dataset.status = (
+            DatasetStatus.ON_QUEUE_NORMALIZATION.value
+            if dataset.normalization_mode == NormalizationMode.AUTOMATIC.value
+            else DatasetStatus.VALID.value
         )
-        if new_status != dataset.status:
-            await self.dataset_repository.update_dataset_status(dataset.uid, new_status)
+        await self.dataset_repository.commit()
+        return DatasetValidateResponse(uid = dataset.uid, name = dataset.name, status = dataset.status)
 
 
     @staticmethod
@@ -225,7 +236,7 @@ class DatasetTimeseriesService:
 
         await self.dataset_repository.insert_timeseries_batch([timeseries_record], history_record)
 
-        await self._refresh_status(dataset)
+        self._mark_draft(dataset)
 
         # Timeseries, history and status are written in one transaction
         await self.dataset_repository.commit()
@@ -258,6 +269,7 @@ class DatasetTimeseriesService:
                 "notes": f"Removed row outside dataset range: {row.date.date().isoformat()} (period {row.period_index})",
                 "is_active": True,
             })
+            self._mark_draft(dataset)
             await self.dataset_repository.commit()
             return
 
@@ -277,7 +289,7 @@ class DatasetTimeseriesService:
             "input_source": "form",
             "is_active": True,
         })
-        await self._refresh_status(dataset)
+        self._mark_draft(dataset)
 
         # Row reset, history and status are written in one transaction
         await self.dataset_repository.commit()
@@ -585,7 +597,7 @@ class DatasetTimeseriesService:
         if timeseries_records:
             await self.dataset_repository.insert_timeseries_batch(timeseries_records, history_record)
 
-        await self._refresh_status(dataset)
+        self._mark_draft(dataset)
 
         # Timeseries, history and status are written in one transaction
         await self.dataset_repository.commit()

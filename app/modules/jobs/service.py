@@ -8,6 +8,7 @@ from app.modules.projects.project_repository import ProjectRepository
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.simulations.simulation_repository import SimulationRepository
 from app.modules.datasets.schemas.dataset_data import DatasetStatus, NormalizationMode
+from app.core.message_i18n import message
 from app.modules.projects.schemas.project_data import ProjectStatus
 
 
@@ -159,11 +160,16 @@ class JobService:
             if dataset.status != DatasetStatus.VALID.value and dataset.status != DatasetStatus.VALID:
                 raise HTTPException(
                     status_code = status.HTTP_400_BAD_REQUEST,
-                    detail = "Dataset is not in a valid state for normalization"
+                    detail = message("datasets.normalize_not_valid").format(status = dataset.status)
                 )
 
             old_status = dataset.status.value if hasattr(dataset.status, "value") else str(dataset.status)
-            await self.dataset_repository.update_status(target_uid, DatasetStatus.ON_QUEUE_NORMALIZATION.value)
+            if not await self.dataset_repository.queue_valid_for_normalization(target_uid):
+                # A timeseries write moved it out of valid since the check above
+                raise HTTPException(
+                    status_code = status.HTTP_400_BAD_REQUEST,
+                    detail = message("datasets.normalize_not_valid").format(status = DatasetStatus.DRAFT.value)
+                )
 
             ctx = task_manager.spawn(
                 job_type = JobType.NORMALIZATION.value,

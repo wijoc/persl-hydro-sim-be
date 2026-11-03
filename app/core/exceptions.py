@@ -24,11 +24,14 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
             ).model_dump(by_alias = True),
         ))
 
+    # A dict detail carries structured errors next to the message: {"message": ..., "errors": {...}}
+    detail = exc.detail if isinstance(exc.detail, dict) else {"message": exc.detail}
     return _add_cors_headers(request, JSONResponse(
         status_code = exc.status_code,
         content = ApiError(
             status = exc.status_code,
-            message = exc.detail,
+            message = detail["message"],
+            errors = detail.get("errors"),
         ).model_dump(by_alias = True),
     ))
 
