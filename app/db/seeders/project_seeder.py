@@ -13,6 +13,7 @@ from app.models.basin_parameter import BasinParameters
 from app.models.dataset import Dataset
 from app.models.dataset_project_relation import DatasetProjectRelation
 from app.models.calibration import Calibration
+from app.db.seeders.dataset_seeder import COMBINED_DATASETS
 from app.modules.projects.schemas.project_data import ProjectStatus, OutputResolution
 
 
@@ -133,6 +134,30 @@ def _get_project_definitions() -> list[dict]:
             "is_scenario": False,
             "dataset_index": 2,
             "calibration": None
+        },
+        # Multi-year projects on the combined datasets (dataset_seeder.COMBINED_DATASETS), linked by dataset_name
+        # instead of dataset_index, ready so the scheduler simulates them once the dataset is normalized
+        {
+            "basin_index": 0,
+            "name": "DAS Plumbon 2002-2004 Monthly Simulation",
+            "description": "FJ-Mock and NRECA over three years (2002-2004) of DAS Plumbon data.",
+            "simulation_resolution": OutputResolution.MONTHLY.value,
+            "methods": ["fj-mock", "nreca"],
+            "status": ProjectStatus.READY.value,
+            "is_scenario": False,
+            "dataset_name": "Sample Dataset 2002-2004",
+            "calibration": None
+        },
+        {
+            "basin_index": 0,
+            "name": "DAS Plumbon 2001-2010 Biweekly Simulation",
+            "description": "FJ-Mock and NRECA over ten years (2001-2010) of DAS Plumbon data.",
+            "simulation_resolution": OutputResolution.BIWEEKLY.value,
+            "methods": ["fj-mock", "nreca"],
+            "status": ProjectStatus.READY.value,
+            "is_scenario": False,
+            "dataset_name": "Sample Dataset 2001-2010",
+            "calibration": None
         }
     ]
 
@@ -240,8 +265,12 @@ async def seed_projects(force: bool = False) -> None:
         user_uid = db_user.uid if db_user else None
 
         datasets = (await session.scalars(select(Dataset).order_by(Dataset.id))).all()
+        datasets_by_name = {dataset.name: dataset for dataset in datasets}
         datasets_by_basin: dict[uuid.UUID, list[Dataset]] = {}
         for dataset in datasets:
+            # Combined datasets are only linked by dataset_name, so dataset_index picks stay the same
+            if dataset.name in COMBINED_DATASETS:
+                continue
             datasets_by_basin.setdefault(dataset.basin_uid, []).append(dataset)
 
         project_defs = _get_project_definitions()
@@ -252,8 +281,15 @@ async def seed_projects(force: bool = False) -> None:
         calibrations_to_insert = []
 
         for pdef in project_defs:
+            # A definition with dataset_name is linked to that dataset and its basin
+            named_dataset = datasets_by_name.get(pdef["dataset_name"]) if "dataset_name" in pdef else None
+            if "dataset_name" in pdef and not named_dataset:
+                print(f"Skipping {pdef['name']}: dataset {pdef['dataset_name']} not found. Please run dataset_seeder first.")
+                continue
             basin_idx = pdef["basin_index"] % len(basins)
-            basin = basins[basin_idx]
+            basin = next((b for b in basins if b.uid == named_dataset.basin_uid), None) if named_dataset else basins[basin_idx]
+            if basin is None:
+                continue
             project_uid = uuid.uuid7()
 
             project = Project(
@@ -283,7 +319,16 @@ async def seed_projects(force: bool = False) -> None:
 
             # Link dataset
             basin_datasets = datasets_by_basin.get(basin.uid, [])
-            if basin_datasets:
+            if named_dataset:
+                relations_to_insert.append(
+                    DatasetProjectRelation(
+                        uid = uuid.uuid7(),
+                        dataset_uid = named_dataset.uid,
+                        project_uid = project_uid,
+                        created_by = user_uid
+                    )
+                )
+            elif basin_datasets:
                 dataset_idx = pdef["dataset_index"] % len(basin_datasets)
                 chosen_dataset = basin_datasets[dataset_idx]
                 relations_to_insert.append(

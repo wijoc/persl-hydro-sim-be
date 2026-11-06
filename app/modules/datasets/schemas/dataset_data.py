@@ -1,4 +1,22 @@
+from datetime import date
 from enum import Enum
+
+
+MAX_DATASET_YEARS = 10
+
+
+def is_whole_years_range(start: date, end: date) -> bool:
+    """A dataset covers whole calendar years: 1 January of the start year to 31 December of the end year,
+    at most MAX_DATASET_YEARS years.
+
+    Normalization stores one annual row per year and dependable flow ranks per period across years,
+    so partial years would distort both. See docs/dataset_period_rule.md.
+    """
+    return (
+        (start.month, start.day) == (1, 1)
+        and (end.month, end.day) == (12, 31)
+        and 1 <= end.year - start.year + 1 <= MAX_DATASET_YEARS
+    )
 
 
 class DatasetStatus(str, Enum):

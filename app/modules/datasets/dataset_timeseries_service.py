@@ -11,7 +11,7 @@ from app.models.dataset import Dataset
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
 from app.modules.datasets.schemas.dataset_create import DatasetCreateResponse, DatasetValidateResponse
-from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus, InputResolution, NormalizationMode
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus, InputResolution, NormalizationMode, is_whole_years_range, MAX_DATASET_YEARS
 
 
 class DatasetTimeseriesService:
@@ -95,7 +95,20 @@ class DatasetTimeseriesService:
         """
         dataset, _ = await self._get_editable_dataset(uid, locked_message = "datasets.validate_locked")
 
-        counts = await self.dataset_repository.count_timeseries_by_status(dataset.uid, *self._period_range(dataset))
+        # Older datasets and their duplicates may predate the whole-years rule enforced on create
+        if not is_whole_years_range(dataset.start_date, dataset.end_date):
+            dataset.status = DatasetStatus.INVALID.value
+            await self.dataset_repository.commit()
+            start, end = dataset.start_date.date().isoformat(), dataset.end_date.date().isoformat()
+            raise HTTPException(
+                status_code = status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail = {
+                    "message": message("datasets.validate_not_whole_years").format(start = start, end = end, max = MAX_DATASET_YEARS),
+                    "errors": {"dateRange": [f"{start} to {end}"]},
+                },
+            )
+
+        counts =await self.dataset_repository.count_timeseries_by_status(dataset.uid, *self._period_range(dataset))
         expected = len(self._generate_expected_keys(dataset.start_date, dataset.end_date, dataset.input_resolution))
         invalid = counts.get(DatasetTimeSeriesStatus.INVALID.value, 0)
         # Periods without a valid or invalid row: missing placeholders and periods never stored

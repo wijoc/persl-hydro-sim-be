@@ -8,11 +8,37 @@ import uuid
 from sqlalchemy import select
 
 from app.db.database import async_session
+from app.db.seeders.dataset_seeder import SAMPLE_DATASET_PREFIX, COMBINED_DATASETS
 from app.models.dataset import Dataset
 from app.models.dataset_time_series import DatasetTimeSeries
 from app.modules.datasets.schemas.dataset_data import ETSource
 
 DATA_DIR = Path(__file__).resolve().parent / "fixtures" / "timeseries"
+
+
+def _fixture_targets(datasets: list[Dataset]) -> list[tuple[Dataset, list[int]]]:
+    """Fixture years per dataset: a sample dataset by its start year (2001.json), a combined dataset by its year range."""
+    targets = []
+    for d in datasets:
+        if d.name == f"{SAMPLE_DATASET_PREFIX}{d.start_date.year}":
+            targets.append((d, [d.start_date.year]))
+        elif d.name in COMBINED_DATASETS:
+            start_year, end_year = COMBINED_DATASETS[d.name]
+            targets.append((d, list(range(start_year, end_year + 1))))
+    return sorted(targets, key = lambda t: t[0].start_date)
+
+
+def _load_fixture_rows(years: list[int]) -> list[tuple[int, list]] | None:
+    """(year, row) for every row of the years' fixture files, None when a file is missing."""
+    rows = []
+    for year in years:
+        file_path = DATA_DIR / f"{year}.json"
+        if not file_path.exists():
+            print(f"Warning: Timeseries data file not found at {file_path}")
+            return None
+        with open(file_path, "r", encoding = "utf-8") as f:
+            rows.extend((year, row) for row in json.load(f))
+    return rows
 
 
 async def seed_dataset_timeseries() -> None:
@@ -23,8 +49,6 @@ async def seed_dataset_timeseries() -> None:
             print("Error: No datasets found. Please run dataset_seeder.py first.")
             return
 
-        dataset_by_year = {d.start_date.year: d for d in datasets}
-
         existing_ts_dataset_uids = set(
             (await session.scalars(select(DatasetTimeSeries.dataset_uid).distinct())).all()
         )
@@ -33,22 +57,18 @@ async def seed_dataset_timeseries() -> None:
         timeseries: list[DatasetTimeSeries] = []
         datasets_with_missing_evapo: set[uuid.UUID] = set()
 
-        for year in sorted(dataset_by_year.keys()):
-            dataset_target = dataset_by_year.get(year)
-            if not dataset_target or dataset_target.uid in existing_ts_dataset_uids:
+        for dataset_target, years in _fixture_targets(datasets):
+            if dataset_target.uid in existing_ts_dataset_uids:
                 continue
 
-            file_path = DATA_DIR / f"{year}.json"
-            if not file_path.exists():
-                print(f"Warning: Timeseries data file not found for year {year} at {file_path}")
+            rows = _load_fixture_rows(years)
+            if rows is None:
+                print(f"Warning: Skipping {dataset_target.name}")
                 continue
-
-            with open(file_path, "r", encoding="utf-8") as f:
-                rows = json.load(f)
 
             year_has_missing_evapo = False
 
-            for row in rows:
+            for year, row in rows:
                 if len(row) == 10 or year == 2001:
                     date_str, period_idx, rainy_days, rainfall, discharge, temp_avg, hum_avg, wind_avg, sun_avg, wind_height = row[:10]
                     evapo = row[10] if len(row) > 10 else None
@@ -145,7 +165,7 @@ async def seed_dataset_timeseries() -> None:
             for i in range(0, len(timeseries), chunk_size):
                 session.add_all(timeseries[i:i + chunk_size])
                 await session.flush()
-            
+
             # Update datasets status to 'valid' so they can be processed
             from sqlalchemy import update
             updated_dataset_uids = list({ts.dataset_uid for ts in timeseries})

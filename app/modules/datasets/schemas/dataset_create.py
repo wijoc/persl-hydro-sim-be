@@ -10,7 +10,8 @@ from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, AliasChoices, field_validator, ValidationInfo
 from pydantic.alias_generators import to_camel
 
-from app.modules.datasets.schemas.dataset_data import NormalizationMode, DatasetStatus
+from app.core.message_i18n import message
+from app.modules.datasets.schemas.dataset_data import NormalizationMode, DatasetStatus, MAX_DATASET_YEARS
 from app.modules.datasets.schemas.dataset_data import ETSource
 from app.modules.datasets.schemas.dataset_data import InputResolution
 from app.modules.datasets.schemas.dataset_timeseries import validate_timeseries_file
@@ -64,12 +65,22 @@ class DatasetCreateRequest(BaseModel):
             return v
         return validate_timeseries_file(v)
 
+    # Whole calendar years per dataset, see is_whole_years_range; checked per field so the error lands on the wrong date
+    @field_validator("start_date")
+    @classmethod
+    def validate_start_date(cls, v: date) -> date:
+        if (v.month, v.day) != (1, 1):
+            raise ValueError(message("datasets.start_date_not_year_start"))
+        return v
+
     @field_validator("end_date")
     @classmethod
-    def validate_date_range(cls, v: date, info: ValidationInfo) -> date:
+    def validate_end_date(cls, v: date, info: ValidationInfo) -> date:
+        if (v.month, v.day) != (12, 31):
+            raise ValueError(message("datasets.end_date_not_year_end"))
         start_date = info.data.get("start_date")
-        if start_date and v < start_date:
-            raise ValueError("endDate must be on or after startDate")
+        if start_date and not 1 <= v.year - start_date.year + 1 <= MAX_DATASET_YEARS:
+            raise ValueError(message("datasets.date_range_years").format(max = MAX_DATASET_YEARS))
         return v
 
 

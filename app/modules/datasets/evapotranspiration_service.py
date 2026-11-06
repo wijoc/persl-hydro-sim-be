@@ -779,7 +779,7 @@ class EvapotranspirationService :
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
-                "annual": { "annual": { 1: annual_normalized_data } },
+                "annual": annual_normalized_data,
                 InputResolution.BIWEEKLY: biweekly_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
@@ -788,7 +788,7 @@ class EvapotranspirationService :
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
-                "annual": { "annual": { 1: annual_normalized_data } },
+                "annual": annual_normalized_data,
                 InputResolution.BIWEEKLY: biweekly_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
@@ -796,7 +796,7 @@ class EvapotranspirationService :
             monthly_normalized_data, annual_normalized_data = await self.aggregate_data_by_resolution(timeseries, penman_data, InputResolution.MONTHLY.value)
             
             return {
-                "annual": { "annual": { 1: annual_normalized_data } },
+                "annual": annual_normalized_data,
                 InputResolution.MONTHLY: monthly_normalized_data,
             }
 
@@ -806,19 +806,6 @@ class EvapotranspirationService :
             return {}, {}
 
         aggregate_data = {}
-        annual_aggregate_data = {
-            'date': timeseries[0].date.replace(month=1, day=1) if timeseries else None,
-            'period_index': 1,
-            'rainfall': 0,
-            'rainyday': 0,
-            'total_days': 0,
-            'evapotranspiration': 0,
-            'solar_radiation': 0,
-            'actual_vapor_pressure': 0,
-            'temperature_min': 0,
-            'temperature_max': 0,
-            'temperature_avg': 0,
-        }
 
         # Loop timeseries
         for timeserie in timeseries:
@@ -865,16 +852,9 @@ class EvapotranspirationService :
             # SUM Rainfall
             aggregate_data[month_key][period_index]["rainfall"] += Decimal(str(timeserie.rainfall_in_mm or 0))
 
-            # Aggregate annual
-            annual_aggregate_data["rainfall"] += Decimal(str(timeserie.rainfall_in_mm or 0))
-            
             # SUM Rainyday
             if timeserie.rainfall_in_mm and timeserie.rainfall_in_mm > 0:
                 aggregate_data[month_key][period_index]["rainyday"] += 1
-
-                # aggregate annual
-                annual_aggregate_data["rainyday"] += 1
-                annual_aggregate_data["total_days"] += 1
 
             # SUM ET
             if timeserie.date in penman_data and "et_potensial" in penman_data[timeserie.date]:
@@ -948,36 +928,41 @@ class EvapotranspirationService :
                 else:
                     aggregate_data[m_key][p_idx]["observed_discharge_avg"] = None
 
-        # Calculate average rainfall and total_days in annual_aggregate_data
-        annual_aggregate_data["rainfall"] = Decimal(0)
-        annual_aggregate_data["rainyday"] = 0
-        annual_aggregate_data["total_days"] = 0
-        annual_aggregate_data["evapotranspiration"] = Decimal(0)
-        
-        # aggregate each field average
+        # One annual row per calendar year, keyed "YYYY" -> {1: row}, the same nested shape as the period data
+        # NRECA reads the AVG over these rows, which is the mean annual rainfall of a multi-year dataset
         sum_fields = ["sun_shine_hours", "sunlight_fraction", "solar_radiation", "observed_discharge"]
-        for f in sum_fields:
-            annual_aggregate_data[f"{f}_sum"] = Decimal(0)
-            annual_aggregate_data[f"{f}_count"] = 0
-            
+        annual_aggregate_data = {}
         for m_key in aggregate_data:
             for p_idx in aggregate_data[m_key]:
                 data = aggregate_data[m_key][p_idx]
-                annual_aggregate_data["rainfall"] += data["rainfall"]
-                annual_aggregate_data["rainyday"] += data["rainyday"]
-                annual_aggregate_data["total_days"] += data["total_days"]
-                annual_aggregate_data["evapotranspiration"] += data["evapotranspiration"]
-                
+                year_key = m_key[:4]
+                if year_key not in annual_aggregate_data:
+                    annual_aggregate_data[year_key] = {
+                        "date": data["date"].replace(month = 1, day = 1),
+                        "period_index": 1,
+                        "rainfall": Decimal(0),
+                        "rainyday": 0,
+                        "total_days": 0,
+                        "evapotranspiration": Decimal(0),
+                        **{f"{f}_sum": Decimal(0) for f in sum_fields},
+                        **{f"{f}_count": 0 for f in sum_fields},
+                    }
+                annual = annual_aggregate_data[year_key]
+                annual["rainfall"] += data["rainfall"]
+                annual["rainyday"] += data["rainyday"]
+                annual["total_days"] += data["total_days"]
+                annual["evapotranspiration"] += data["evapotranspiration"]
                 for f in sum_fields:
-                    annual_aggregate_data[f"{f}_sum"] += data[f"{f}_sum"]
-                    annual_aggregate_data[f"{f}_count"] += data[f"{f}_count"]
-                    
-        for f in sum_fields:
-            if annual_aggregate_data[f"{f}_count"] > 0:
-                annual_aggregate_data[f"{f}_avg"] = annual_aggregate_data[f"{f}_sum"] / Decimal(str(annual_aggregate_data[f"{f}_count"]))
-            else:
-                annual_aggregate_data[f"{f}_avg"] = Decimal(0) if f != "observed_discharge" else None
-        
-        return aggregate_data, annual_aggregate_data
+                    annual[f"{f}_sum"] += data[f"{f}_sum"]
+                    annual[f"{f}_count"] += data[f"{f}_count"]
+
+        for annual in annual_aggregate_data.values():
+            for f in sum_fields:
+                if annual[f"{f}_count"] > 0:
+                    annual[f"{f}_avg"] = annual[f"{f}_sum"] / Decimal(str(annual[f"{f}_count"]))
+                else:
+                    annual[f"{f}_avg"] = Decimal(0) if f != "observed_discharge" else None
+
+        return aggregate_data, {year_key: {1: annual} for year_key, annual in annual_aggregate_data.items()}
     
         

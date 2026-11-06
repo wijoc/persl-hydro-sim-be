@@ -332,7 +332,7 @@ class HydrologyService:
             # NOMINAL = Nominal soil moisture capacity (mm)
             # SMC = Soil moisture capacity / nominal_capacity parameter (mm)
             # c = runoff coefficient (-)
-            # Annual Rainfall = (mm/year)
+            # Annual Rainfall = mean annual rainfall over the dataset years (mm/year), AVG of the per-year annual rows
             # TODO: Set c as basin parameters
             c = 0.2
             if not nominal_capacity or (nominal_capacity == 0):
@@ -517,17 +517,21 @@ class HydrologyService:
         # Qn = Dependable flow, flow exceeded or equalled n% of the time (m3/s)
         # P = Exceedance probability (%)
         # m = Rank of TRO, sorted from largest to smallest (1 = largest)
-        # N = Number of periods in the year (12 for monthly, 24 for biweekly)
+        # N = Number of values ranked together (see grouping below)
         # TRO = Total run-off (m3/s)
-        # Annual flow duration curve, ranking is done across all periods of the same calendar year,
-        # so every period in the year gets the same Qn
-        # TODO: Rank per period across years once dataset supports multi-year input
-        year_groups: dict[int, list[dict]] = {}
+        # Grouping :
+        # - 2+ years : per period of the year across years (every January together, every Feb W1 together, ...),
+        #   N = number of years; Qn of a period is the flow that period reaches in n% of the years
+        # - 1 year : a period has a single value, so fall back to the annual flow duration curve,
+        #   ranking all periods of the year together, N = 12 (monthly) or 24 (biweekly), every period gets the same Qn
+        multi_year = len({result_date.year for result_date in method_results}) > 1
+        groups: dict[tuple | int, list[dict]] = {}
         for result_date, periods in method_results.items():
-            for record in periods.values():
-                year_groups.setdefault(result_date.year, []).append(record)
+            for period_index, record in periods.items():
+                key = (result_date.month, period_index) if multi_year else result_date.year
+                groups.setdefault(key, []).append(record)
 
-        for records in year_groups.values():
+        for records in groups.values():
             run_offs = sorted(
                 (float(r['total_run_off']) for r in records if r.get('total_run_off') is not None),
                 reverse = True

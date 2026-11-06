@@ -13,6 +13,15 @@ from app.modules.datasets.schemas.dataset_data import ETSource
 
 DATA_DIR = Path(__file__).resolve().parent / "fixtures" / "timeseries"
 
+SAMPLE_DATASET_PREFIX = "Sample Dataset "
+
+# Multi-year datasets combined from the yearly fixtures ({year}.json for every year in the range).
+# name: (start year, end year). 2011-2015 are left out: their observed discharge (~0.01 m³/s) is from another catchment.
+COMBINED_DATASETS: dict[str, tuple[int, int]] = {
+    "Sample Dataset 2002-2004": (2002, 2004),
+    "Sample Dataset 2001-2010": (2001, 2010),
+}
+
 
 def _get_et_source_type_for_year(year: int) -> str:
     file_path = DATA_DIR / f"{year}.json"
@@ -65,7 +74,7 @@ async def seed_datasets() -> None:
         datasets_to_update = []
 
         for year in range(2001, 2016):
-            name = f"Sample Dataset {year}"
+            name = f"{SAMPLE_DATASET_PREFIX}{year}"
             target_basin_uid = _get_basin_uid_for_year(year, basin_uids)
             target_et_source = _get_et_source_type_for_year(year)
 
@@ -93,6 +102,27 @@ async def seed_datasets() -> None:
                     status = "draft"
                 )
                 datasets_to_insert.append(d)
+
+        # Combined datasets: first basin, daily input; rows come from dataset_timeseries_seeder.
+        # ET source follows the fixtures: Penman-Monteith when any year has no ET column (2001)
+        for name, (start_year, end_year) in COMBINED_DATASETS.items():
+            if name in existing_datasets:
+                continue
+            datasets_to_insert.append(Dataset(
+                uid = uuid.uuid7(),
+                basin_uid = basin_uids[0],
+                name = name,
+                et_source_type = (
+                    ETSource.PENMAN.value
+                    if any(_get_et_source_type_for_year(year) == ETSource.PENMAN.value for year in range(start_year, end_year + 1))
+                    else ETSource.MANUAL.value
+                ),
+                input_resolution = "daily",
+                normalization_mode = "automatic",
+                start_date = datetime(start_year, 1, 1, tzinfo = timezone.utc),
+                end_date = datetime(end_year, 12, 31, tzinfo = timezone.utc),
+                status = "draft"
+            ))
 
         if datasets_to_insert:
             session.add_all(datasets_to_insert)
