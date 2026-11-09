@@ -2,7 +2,7 @@ import uuid
 from fastapi import HTTPException, status
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 import math
 
@@ -15,12 +15,12 @@ from app.modules.datasets.dataset_repository import DatasetRepository
 
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
 from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetSummaryResponse
-from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus, ETSource, InputResolution
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus, ETSource, InputResolution, MAX_DATASET_YEARS
 
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
 
-from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest, DatasetUpdateRequest, DatasetUpdateResponse
 from app.models.dataset import Dataset
 from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
@@ -100,6 +100,91 @@ class DatasetService:
             uid = created_dataset.uid,
             name = created_dataset.name
         )
+
+    # Fields PATCH applies per dataset status (request field name -> Dataset column). Any other field sent is ignored.
+    # Locked statuses (on-queue-normalization, normalizing, normalized) are rejected with 409 before this is read.
+    _ALL_FIELDS = {
+        "name": "name",
+        "basin_id": "basin_uid",
+        "normalization_mode": "normalization_mode",
+        "start_date": "start_date",
+        "end_date": "end_date",
+        "resolution": "input_resolution",
+        "et_source": "et_source_type",
+    }
+    _NAME_BASIN_MODE = ("name", "basin_id", "normalization_mode")
+    EDITABLE_FIELDS: dict[str, tuple[str, ...]] = {
+        DatasetStatus.DRAFT.value: tuple(_ALL_FIELDS),
+        DatasetStatus.INVALID.value: _NAME_BASIN_MODE,
+        DatasetStatus.ERROR_NORMALIZATION.value: _NAME_BASIN_MODE,
+        # valid is always manual (validate queues automatic datasets straight away) and waits for /normalize
+        DatasetStatus.VALID.value: ("name",),
+    }
+    # Changing these changes the normalized output (Penman-Monteith ET uses the basin location),
+    # so the dataset goes back to draft and has to pass validate again
+    _REVALIDATE_FIELDS = ("basin_id", "normalization_mode")
+
+    async def update_dataset(self, uid: uuid.UUID, data: DatasetUpdateRequest) -> DatasetUpdateResponse:
+        """Edit a dataset; never moves it forward. Only validate and normalize take it to valid or the queue.
+
+        draft: every field. Resolution changed -> every timeseries row is deleted (stored period dates no longer fit);
+        date range changed -> rows outside the new range are deleted. Stays draft.
+        invalid / normalization-error: name, basin, normalization mode. Basin or mode changed -> draft.
+        valid: name only, stays valid.
+        """
+        # Same row lock and 409 rule as timeseries writes, so an edit can't race an upload, validate or the scheduler
+        timeseries_service = DatasetTimeseriesService(self.dataset_repository)
+        dataset, _ = await timeseries_service._get_editable_dataset(uid, locked_message = "datasets.edit_locked")
+
+        allowed = self.EDITABLE_FIELDS.get(dataset.status, ("name",))
+        sent = data.model_dump(exclude_none = True)
+        changes = {
+            field: value for field, value in sent.items()
+            if field in allowed and value != self._current_value(dataset, field)
+        }
+
+        if "basin_id" in changes and not await self.basin_repository.get_by_uid(changes["basin_id"]):
+            raise HTTPException(
+                status_code = status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail = {"message": message("basins.not_found"), "errors": {"basinId": [message("basins.not_found")]}},
+            )
+
+        if "start_date" in changes or "end_date" in changes:
+            start = changes.get("start_date", dataset.start_date.date())
+            end = changes.get("end_date", dataset.end_date.date())
+            # Same 1 to MAX_DATASET_YEARS whole-years rule as create; only one of the two dates may have been sent
+            if not 1 <= end.year - start.year + 1 <= MAX_DATASET_YEARS:
+                error = message("datasets.date_range_years").format(max = MAX_DATASET_YEARS)
+                raise HTTPException(
+                    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail = {"message": error, "errors": {"endDate": [error]}},
+                )
+
+        for field, value in changes.items():
+            if field in ("start_date", "end_date"):
+                # Stored as timestamptz at midnight UTC, like create and the seeders
+                value = datetime.combine(value, datetime.min.time(), tzinfo = timezone.utc)
+            setattr(dataset, self._ALL_FIELDS[field], value)
+
+        if "resolution" in changes:
+            await self.dataset_repository.delete_timeseries_outside_range(dataset.uid)
+        elif "start_date" in changes or "end_date" in changes:
+            # Whole years in and out, so only whole years of rows are dropped, never part of a period
+            await self.dataset_repository.delete_timeseries_outside_range(
+                dataset.uid, *DatasetTimeseriesService._period_range(dataset)
+            )
+
+        if any(field in changes for field in self._REVALIDATE_FIELDS):
+            dataset.status = DatasetStatus.DRAFT.value
+
+        await self.dataset_repository.commit()
+        return DatasetUpdateResponse(uid = dataset.uid, name = dataset.name, status = dataset.status)
+
+    @staticmethod
+    def _current_value(dataset: Dataset, field: str):
+        value = getattr(dataset, DatasetService._ALL_FIELDS[field])
+        # Request dates are plain dates; the columns are timestamptz
+        return value.date() if field in ("start_date", "end_date") else value
 
     async def get_all_dataset(self, query_params: DatasetFilter) -> tuple[list[DatasetResponse], PaginationResponse | None]:
         # Whitelist of allowed sortable columns

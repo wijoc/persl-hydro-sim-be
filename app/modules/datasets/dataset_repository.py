@@ -201,6 +201,19 @@ class DatasetRepository:
         await self.db.delete(row)
         await self.db.flush()
 
+    async def delete_timeseries_outside_range(
+        self, dataset_uid: uuid.UUID, start_date: datetime | None = None, end_date: datetime | None = None
+    ) -> int:
+        """Hard-delete a dataset's timeseries rows before start_date or after end_date; no range deletes every row.
+
+            Input history linked to a deleted row goes with it (ON DELETE CASCADE).
+        """
+        stmt = delete(Timeseries).where(Timeseries.dataset_uid == dataset_uid)
+        if start_date is not None and end_date is not None:
+            stmt = stmt.where((Timeseries.date < start_date) | (Timeseries.date > end_date))
+        result = await self.db.execute(stmt)
+        return result.rowcount
+
     async def insert_timeseries_history(self, history_record: dict) -> None:
         from app.models.dataset_time_series_input_history import DatasetTimeSeriesInputHistory
         self.db.add(DatasetTimeSeriesInputHistory(**history_record))

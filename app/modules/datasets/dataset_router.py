@@ -16,7 +16,7 @@ from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesSer
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
 from app.modules.datasets.schemas.dataset_data import DatasetStatus
 from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetDetailResponse, DatasetSummaryResponse
-from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest, DatasetValidateResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest, DatasetValidateResponse, DatasetUpdateRequest, DatasetUpdateResponse
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest, DatasetTimeseriesUploadRequest
 from app.shared.schemas import PaginationResponse
 
@@ -106,6 +106,39 @@ async def create_dataset(
         status = status.HTTP_201_CREATED,
         success = True,
         message = message("dataset.created"),
+        data = dataset,
+    )
+
+
+@router.patch(
+    "/{uid}",
+    response_model = ApiResponse[DatasetUpdateResponse],
+    status_code = status.HTTP_200_OK,
+    summary = "Edit a dataset",
+    description = (
+        "JSON body, every field optional, same names as create. Fields applied per status; any other field sent is ignored: "
+        "`draft`: all fields. Changing `resolution` deletes every timeseries row; changing `startDate`/`endDate` "
+        "deletes the rows outside the new range. Stays `draft`. "
+        "`invalid` / `normalization-error`: `name`, `basinId`, `normalizationMode`; changing the basin or mode puts it back in `draft`. "
+        "`valid`: `name` only. "
+        "An edit never queues the dataset: run validate (and normalize in manual mode) afterwards."
+    ),
+    responses = {
+        status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Dataset not found"},
+        status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Dataset is queued for, running or finished normalization"},
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Unknown field, invalid value, basin not found or date range outside 1 to 10 whole years"},
+    }
+)
+async def update_dataset(
+    service: Annotated[DatasetService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: DatasetUpdateRequest,
+):
+    dataset = await service.update_dataset(uid, data)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("datasets.updated"),
         data = dataset,
     )
 

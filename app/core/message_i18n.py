@@ -76,9 +76,10 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.validate_incomplete": "Dataset is incomplete: {missing} missing and {invalid} invalid periods.",
         "datasets.validate_locked": "Dataset cannot be validated while it is queued for, running or finished normalization.",
         "datasets.timeseries_locked": "Timeseries cannot be changed while the dataset is queued for, running or finished normalization.",
+        "datasets.edit_locked": "Dataset cannot be edited while it is queued for, running or finished normalization.",
         "datasets.start_date_not_year_start": "startDate must be 1 January; a dataset covers whole calendar years.",
         "datasets.end_date_not_year_end": "endDate must be 31 December; a dataset covers whole calendar years.",
-        "datasets.date_range_years": "A dataset covers 1 to {max} calendar years; endDate must be in the same year as startDate or up to {max} years later.",
+        "datasets.date_range_years": "A dataset covers 1 to {max} full calendar years; endDate must be in the same year as startDate or a later year, at most {max} years in total (e.g. 2001-01-01 to 2010-12-31).",
         "datasets.validate_not_whole_years": "Dataset must cover 1 to {max} whole calendar years (1 January to 31 December); current range: {start} to {end}.",
 
         # Soil Types
@@ -177,9 +178,10 @@ _messages: dict[str, dict[str, str]] = {
         "datasets.validate_incomplete": "Dataset belum lengkap: {missing} periode kosong dan {invalid} periode tidak valid.",
         "datasets.validate_locked": "Dataset tidak dapat divalidasi saat sedang dalam antrean, berjalan, atau selesai normalisasi.",
         "datasets.timeseries_locked": "Timeseries tidak dapat diubah saat dataset sedang dalam antrean, berjalan, atau selesai normalisasi.",
+        "datasets.edit_locked": "Dataset tidak dapat diubah saat sedang dalam antrean, berjalan, atau selesai normalisasi.",
         "datasets.start_date_not_year_start": "startDate harus 1 Januari; dataset mencakup tahun kalender penuh.",
         "datasets.end_date_not_year_end": "endDate harus 31 Desember; dataset mencakup tahun kalender penuh.",
-        "datasets.date_range_years": "Dataset mencakup 1 sampai {max} tahun kalender; endDate harus pada tahun yang sama dengan startDate atau paling lambat {max} tahun kemudian.",
+        "datasets.date_range_years": "Dataset mencakup 1 sampai {max} tahun kalender penuh; endDate harus pada tahun yang sama dengan startDate atau tahun sesudahnya, paling banyak {max} tahun (mis. 2001-01-01 sampai 2010-12-31).",
         "datasets.validate_not_whole_years": "Dataset harus mencakup 1 sampai {max} tahun kalender penuh (1 Januari sampai 31 Desember); rentang saat ini: {start} sampai {end}.",
 
         # Soil Types
