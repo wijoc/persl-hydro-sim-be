@@ -15,6 +15,7 @@ from app.modules.simulations.schemas.simulation_request import SimulationCompare
 from app.modules.simulations.schemas.simulation_response import (
     SimulationDischargeResponse,
     DischargeResultResponse,
+    FlowDurationResponse,
     MethodDischargeResponse,
 )
 
@@ -780,6 +781,14 @@ class SimulationService:
                 methods = method_values
             ))
 
+        # Flow duration curve over the whole record, from the rows already loaded, see docs/fdc_request_cost.md
+        fdc = {
+            method: FlowDurationResponse(**self.hydrology_service.calc_flow_duration(
+                [result.methods[method].total_run_off for result in results]
+            ))
+            for method in methods
+        }
+
         return SimulationDischargeResponse(
             simulation_uid = simulation.uid,
             simulation_name = simulation.name,
@@ -790,6 +799,7 @@ class SimulationService:
             resolution = resolution,
             methods = methods,
             results = results,
+            fdc = fdc,
             metrics = await self._build_metrics(simulation, methods) if include_metrics else {},
             parameters = await self._build_parameters(simulation) if include_parameters else None
         )

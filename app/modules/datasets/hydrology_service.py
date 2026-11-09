@@ -27,6 +27,8 @@ Personal Note :
 class HydrologyService:
     # Exceedance probability (%) for dependable flow Q20, Q50, Q80
     DEPENDABLE_FLOW_EXCEEDANCES = (20, 50, 80)
+    # Fewer years leave too few values per period to rank, see docs/dependable_flow.md
+    MIN_DEPENDABLE_FLOW_YEARS = 3
 
     def __init__(
         self,
@@ -507,39 +509,42 @@ class HydrologyService:
         self._apply_dependable_flow(nreca_results)
         return nreca_results
 
-    """ Attach dependable flow (Q20, Q50, Q80) to every record of a method result. """
+    """ Attach dependable flow per period (Q20, Q50, Q80) to every record of a method result. """
     def _apply_dependable_flow(self, method_results: dict) -> None:
-        # Dependable Flow (Qn), Flow Duration Curve with Weibull plotting position
+        # Dependable Flow per period (Qn), basic month method with Weibull plotting position
         # Formula :
         # P = m / (N + 1) * 100%
         # Qn = TRO where P = n%, linearly interpolated between ranks
         # where :
-        # Qn = Dependable flow, flow exceeded or equalled n% of the time (m3/s)
+        # Qn = Dependable flow of a period, flow that period equals or exceeds in n% of the years (m3/s)
         # P = Exceedance probability (%)
         # m = Rank of TRO, sorted from largest to smallest (1 = largest)
-        # N = Number of values ranked together (see grouping below)
+        # N = Number of years
         # TRO = Total run-off (m3/s)
-        # Grouping :
-        # - 2+ years : per period of the year across years (every January together, every Feb W1 together, ...),
-        #   N = number of years; Qn of a period is the flow that period reaches in n% of the years
-        # - 1 year : a period has a single value, so fall back to the annual flow duration curve,
-        #   ranking all periods of the year together, N = 12 (monthly) or 24 (biweekly), every period gets the same Qn
-        multi_year = len({result_date.year for result_date in method_results}) > 1
-        groups: dict[tuple | int, list[dict]] = {}
+        # Grouping : per period of the year across years (every January together, every Feb W1 together, ...)
+        # Fewer than MIN_DEPENDABLE_FLOW_YEARS years leaves Qn null, a period has too few values to rank.
+        # The whole-record flow duration curve is calc_flow_duration, see docs/dependable_flow.md
+        enough_years = len({result_date.year for result_date in method_results}) >= self.MIN_DEPENDABLE_FLOW_YEARS
+        groups: dict[tuple, list[dict]] = {}
         for result_date, periods in method_results.items():
             for period_index, record in periods.items():
-                key = (result_date.month, period_index) if multi_year else result_date.year
-                groups.setdefault(key, []).append(record)
+                groups.setdefault((result_date.month, period_index), []).append(record)
 
         for records in groups.values():
-            run_offs = sorted(
-                (float(r['total_run_off']) for r in records if r.get('total_run_off') is not None),
-                reverse = True
+            dependable_flows = (
+                self.calc_flow_duration([r.get('total_run_off') for r in records])
+                if enough_years else dict.fromkeys(f'q{exceedance}' for exceedance in self.DEPENDABLE_FLOW_EXCEEDANCES)
             )
-            for exceedance in self.DEPENDABLE_FLOW_EXCEEDANCES:
-                dependable_flow = self._calc_dependable_flow(run_offs, exceedance)
-                for record in records:
-                    record[f'q{exceedance}'] = dependable_flow
+            for record in records:
+                record.update(dependable_flows)
+
+    """ Get Q20, Q50, Q80 of run-off values ranked together """
+    def calc_flow_duration(self, run_offs: list) -> dict[str, float | None]:
+        sorted_run_offs = sorted((float(r) for r in run_offs if r is not None), reverse = True)
+        return {
+            f'q{exceedance}': self._calc_dependable_flow(sorted_run_offs, exceedance)
+            for exceedance in self.DEPENDABLE_FLOW_EXCEEDANCES
+        }
 
     """ Get flow exceeded `exceedance`% of the time from run-off values sorted descending. """
     def _calc_dependable_flow(self, sorted_run_offs: list[float], exceedance: int) -> float | None:

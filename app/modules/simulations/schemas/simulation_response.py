@@ -71,7 +71,8 @@ class MethodDischargeResponse(BaseModel):
     net_input: float | None = None
     total_discharge: float | None = None
     total_run_off: float | None = None
-    # Dependable flow (m3/s), flow exceeded 20/50/80% of the time within the year
+    # Dependable flow of this period (m3/s), flow the period equals or exceeds in 20/50/80% of the years
+    # Null for datasets shorter than 3 years, see docs/dependable_flow.md
     q20: float | None = None
     q50: float | None = None
     q80: float | None = None
@@ -95,6 +96,19 @@ class MethodDischargeResponse(BaseModel):
     recharge: float | None = None
     groundwater_flow: float | None = None
     groundwater_storage_end: float | None = None
+
+class FlowDurationResponse(BaseModel):
+    model_config = ConfigDict(
+        from_attributes = True,
+        alias_generator = to_camel,
+        populate_by_name = True,
+    )
+
+    # Flow duration curve over the whole record (m3/s), flow equalled or exceeded 20/50/80% of the time
+    # Calculated from total_run_off of every result row on each request, not stored
+    q20: float | None = None
+    q50: float | None = None
+    q80: float | None = None
 
 class DischargeResultResponse(BaseModel):
     model_config = ConfigDict(
@@ -146,6 +160,9 @@ class SimulationDischargeResponse(BaseModel):
 
     # Score : regression metrics keyed by method
     metrics: dict[str, MethodMetricsResponse] = {}
+
+    # Flow duration curve keyed by method
+    fdc: dict[str, FlowDurationResponse] = {}
 
     # Table : units is the header lookup for results
     units: DischargeUnitResponse = DischargeUnitResponse()

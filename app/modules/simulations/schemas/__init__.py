@@ -5,6 +5,7 @@ from .simulation_response import (
     DischargeUnitResponse,
     MethodDischargeResponse,
     DischargeResultResponse,
+    FlowDurationResponse,
     SimulationDischargeResponse,
 )
 
@@ -14,5 +15,6 @@ __all__ = [
     "DischargeUnitResponse",
     "MethodDischargeResponse",
     "DischargeResultResponse",
+    "FlowDurationResponse",
     "SimulationDischargeResponse",
 ]
