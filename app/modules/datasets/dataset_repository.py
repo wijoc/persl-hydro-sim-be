@@ -52,8 +52,25 @@ class DatasetRepository:
 
         return stmt
 
-    async def select_by_filter(self, filters: dict) -> list[tuple[Dataset, Basin]]:
-        stmt = select(Dataset, Basin).outerjoin(Basin, Dataset.basin_uid == Basin.uid).where(Dataset.deleted_at.is_(None))
+    async def select_by_filter(self, filters: dict) -> list[tuple[Dataset, Basin, int]]:
+        # Count non-deleted projects linked to each dataset (same rule as is_used_by_project)
+        project_count_subq = (
+            select(
+                DatasetProjectRelation.dataset_uid,
+                func.count(func.distinct(DatasetProjectRelation.project_uid)).label("total_project")
+            )
+            .join(Project, Project.uid == DatasetProjectRelation.project_uid)
+            .where(DatasetProjectRelation.deleted_at.is_(None), Project.deleted_at.is_(None))
+            .group_by(DatasetProjectRelation.dataset_uid)
+            .subquery()
+        )
+
+        stmt = (
+            select(Dataset, Basin, func.coalesce(project_count_subq.c.total_project, 0).label("project_count"))
+            .outerjoin(Basin, Dataset.basin_uid == Basin.uid)
+            .outerjoin(project_count_subq, Dataset.uid == project_count_subq.c.dataset_uid)
+            .where(Dataset.deleted_at.is_(None))
+        )
         stmt = self._apply_filters(stmt, filters)
 
         order_by = filters.get("order_by", "created_at")
@@ -92,6 +109,20 @@ class DatasetRepository:
             stmt = stmt.with_for_update(of = Dataset)
         result = await self.db.execute(stmt)
         return result.first()
+
+    async def is_used_by_project(self, dataset_uid: uuid.UUID) -> bool:
+        """True while a non-deleted project is linked to the dataset."""
+        stmt = select(
+            select(DatasetProjectRelation.uid)
+            .join(Project, Project.uid == DatasetProjectRelation.project_uid)
+            .where(
+                DatasetProjectRelation.dataset_uid == dataset_uid,
+                DatasetProjectRelation.deleted_at.is_(None),
+                Project.deleted_at.is_(None),
+            )
+            .exists()
+        )
+        return bool(await self.db.scalar(stmt))
 
     async def get_timeseries_by_dataset_uid(self, dataset_uid: uuid.UUID) -> list[Timeseries]:
         stmt = select(Timeseries).where(Timeseries.dataset_uid == dataset_uid)
@@ -278,7 +309,8 @@ class DatasetRepository:
         """
         stmt = (
             update(Dataset)
-            .where(Dataset.uid == dataset_uid, Dataset.status == DatasetStatus.VALID.value)
+            # deleted_at: a delete committed after the caller's read must not be queued
+            .where(Dataset.uid == dataset_uid, Dataset.status == DatasetStatus.VALID.value, Dataset.deleted_at.is_(None))
             .values(status = DatasetStatus.ON_QUEUE_NORMALIZATION.value)
         )
         result = await self.db.execute(stmt)

@@ -69,6 +69,7 @@ class DatasetResponse(BaseModel):
     normalization_mode: NormalizationMode
     status: DatasetStatus
     basin: DatasetBasinResponse | None = None
+    project_count: int = 0
 
 
 class NormalizedDataRecordResponse(BaseModel):

@@ -180,6 +180,23 @@ class DatasetService:
         await self.dataset_repository.commit()
         return DatasetUpdateResponse(uid = dataset.uid, name = dataset.name, status = dataset.status)
 
+    _DELETE_LOCKED_STATUSES = (DatasetStatus.ON_QUEUE_NORMALIZATION.value, DatasetStatus.NORMALIZING.value)
+
+    async def delete_dataset(self, uid: uuid.UUID) -> None:
+        """Soft delete; refused while normalization is queued or running, or while a project uses the dataset."""
+        # Row lock until commit: project create/edit read the dataset FOR SHARE and normalization queues it
+        # with a conditional UPDATE, so neither can link or queue it between these checks and the delete
+        row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid, for_update = True)
+        if not row:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("datasets.not_found"))
+        dataset, _ = row
+        if dataset.status in self._DELETE_LOCKED_STATUSES:
+            raise HTTPException(status_code = status.HTTP_409_CONFLICT, detail = message("datasets.delete_normalizing"))
+        if await self.dataset_repository.is_used_by_project(uid):
+            raise HTTPException(status_code = status.HTTP_409_CONFLICT, detail = message("datasets.delete_in_use"))
+        dataset.deleted_at = datetime.now(timezone.utc)
+        await self.dataset_repository.commit()
+
     @staticmethod
     def _current_value(dataset: Dataset, field: str):
         value = getattr(dataset, DatasetService._ALL_FIELDS[field])
@@ -231,11 +248,9 @@ class DatasetService:
         # handling date ranges which might need special logic or direct mapping depending on how DatasetResponse is defined.
         # In dataset_response.py, DateRange has start/end strings.
         response_items = []
-        for row in datasets:
-            ds = row[0]
-            basin = row[1] if len(row) > 1 else None
-
+        for ds, basin, project_count in datasets:
             ds_dict = ds.__dict__
+            ds_dict["project_count"] = project_count
             ds_dict["resolution"] = ds.input_resolution
             ds_dict["et_source"] = ds.et_source_type
             ds_dict["date_range"] = {

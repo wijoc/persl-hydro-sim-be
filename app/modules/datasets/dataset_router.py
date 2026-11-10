@@ -207,6 +207,30 @@ async def validate_dataset(
     )
 
 
+@router.delete(
+    "/{uid}",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    summary = "Delete a dataset",
+    description = "Soft delete: the dataset gets `deleted_at` set and disappears from every read. Refused while it is queued for or running normalization, or while a project uses it.",
+    responses = {
+        status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Dataset not found"},
+        status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Dataset is queued for or running normalization, or is used by a project"},
+    }
+)
+async def delete_dataset(
+    service: Annotated[DatasetService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    await service.delete_dataset(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("datasets.deleted"),
+        data = None,
+    )
+
+
 @router.patch(
     "/{uid}/upload-timeseries",
     response_model = ApiResponse[DatasetCreateResponse],
