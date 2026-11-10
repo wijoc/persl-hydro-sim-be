@@ -153,18 +153,25 @@ class ProjectService:
         # Sanitize free-text string fields (resolution and methods are sanitized by the request schema)
         data.name = data.name.strip()
 
+        if data.parent_project_id:
+            parent = await self.repository.get_project_for_share(data.parent_project_id)
+            if not parent:
+                raise HTTPException(
+                    status_code = status.HTTP_404_NOT_FOUND,
+                    detail = message("projects.parent_not_found")
+                )
+            # A scenario runs on its parent's basin and dataset; the incoming values are ignored
+            if data.is_scenario:
+                parent_dataset = await self.repository.get_project_dataset(parent.uid)
+                data.basin_id = parent.basin_uid
+                data.dataset_id = parent_dataset.uid if parent_dataset else None
+
         # Basin must exist and have default parameters (used for ET constants)
         basin_params = await self.repository.get_basin_parameters(data.basin_id)
         if not basin_params:
             raise HTTPException(
                 status_code = status.HTTP_404_NOT_FOUND,
                 detail = message("basins.not_found")
-            )
-
-        if data.parent_project_id and not await self.repository.check_project_exists(data.parent_project_id):
-            raise HTTPException(
-                status_code = status.HTTP_404_NOT_FOUND,
-                detail = message("projects.parent_not_found")
             )
 
         dataset = None

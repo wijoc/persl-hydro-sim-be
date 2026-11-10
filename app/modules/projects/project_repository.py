@@ -280,6 +280,13 @@ class ProjectRepository:
         result = await self.db.execute(select(Project.uid).where(Project.uid == project_uid).where(Project.deleted_at.is_(None)))
         return result.scalar_one_or_none() is not None
 
+    async def get_project_for_share(self, project_uid: uuid.UUID) -> Project | None:
+        # FOR SHARE: an edit of this project (FOR UPDATE) waits until the caller commits
+        result = await self.db.execute(
+            select(Project).where(Project.uid == project_uid, Project.deleted_at.is_(None)).with_for_update(read = True)
+        )
+        return result.scalars().first()
+
     async def get_by_uid(self, project_uid: uuid.UUID) -> dict | None:
         # Last run of this project's own simulations (baseline + its calibrations), excluding child/scenario projects
         project_calibration_uids = select(Calibration.uid).where(Calibration.project_uid == Project.uid).correlate(Project)
