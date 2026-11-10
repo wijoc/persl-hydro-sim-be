@@ -259,6 +259,15 @@ class ProjectService:
         await self.repository.flush()
         return ProjectUpdateResponse(uid = project.uid, name = project.name, status = project.status)
 
+    async def delete_project(self, uid: uuid.UUID) -> None:
+        """Soft delete the project together with its scenarios; refused while any of them is running."""
+        projects = await self.repository.get_project_tree_for_update(uid)
+        if not projects:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("projects.not_found"))
+        if any(project.status == ProjectStatus.RUNNING.value for project in projects):
+            raise HTTPException(status_code = status.HTTP_409_CONFLICT, detail = message("projects.delete_locked"))
+        await self.repository.soft_delete_projects([project.uid for project in projects])
+
     async def show_structured_project(self, uid: uuid.UUID) -> ProjectDetailStructuredResponse:
         data = await self.repository.get_project_structure_components(uid)
         if not data or not data["root_project"]:

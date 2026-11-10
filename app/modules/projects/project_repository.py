@@ -453,6 +453,29 @@ class ProjectRepository:
         )
         return result.scalars().first()
 
+    async def get_project_tree_for_update(self, uid: uuid.UUID) -> list[Project]:
+        """The project and every scenario below it, row-locked until commit. Empty when the project doesn't exist."""
+        tree = (
+            select(Project.uid)
+            .where(Project.uid == uid, Project.deleted_at.is_(None))
+            .cte(name = "project_tree", recursive = True)
+        )
+        child = aliased(Project)
+        tree = tree.union(
+            select(child.uid).where(child.parent_project_uid == tree.c.uid, child.deleted_at.is_(None))
+        )
+        result = await self.db.execute(
+            select(Project).where(Project.uid.in_(select(tree.c.uid))).order_by(Project.id).with_for_update(of = Project)
+        )
+        return list(result.scalars().all())
+
+    async def soft_delete_projects(self, uids: list[uuid.UUID]) -> None:
+        await self.db.execute(
+            update(Project)
+            .where(Project.uid.in_(uids), Project.deleted_at.is_(None))
+            .values(deleted_at = func.now())
+        )
+
     async def get_project_basin_parameter(self, project_uid: uuid.UUID) -> ProjectBasinParameter | None:
         result = await self.db.execute(
             select(ProjectBasinParameter).where(

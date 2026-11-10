@@ -249,6 +249,30 @@ async def update_project(
     )
 
 
+@router.delete(
+    "/{uid}",
+    response_model = ApiResponse[None],
+    status_code = status.HTTP_200_OK,
+    summary = "Delete a project",
+    description = "Soft delete: the project and all its scenarios get `deleted_at` set and disappear from every read. Refused while any of them is `running`.",
+    responses = {
+        status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Project not found"},
+        status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Project or one of its scenarios is running"},
+    }
+)
+async def delete_project(
+    service: Annotated[ProjectService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    await service.delete_project(uid)
+    return ApiResponse(
+        status = status.HTTP_200_OK,
+        success = True,
+        message = message("projects.deleted"),
+        data = None,
+    )
+
+
 @router.get(
     "/{uid}/structured",
     response_model = ApiResponse[ProjectDetailStructuredResponse],
