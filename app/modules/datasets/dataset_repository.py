@@ -455,6 +455,25 @@ class DatasetRepository:
             .values(**values)
         )
         result = await self.db.execute(stmt)
+
+        if status == "normalized":
+            # Same transaction as the dataset status: projects waiting for this dataset become ready.
+            # Project create/edit read the dataset FOR SHARE, so none can commit waiting_dataset after this.
+            await self.db.execute(
+                update(Project)
+                .where(
+                    Project.status == "waiting_dataset",
+                    Project.deleted_at.is_(None),
+                    Project.uid.in_(
+                        select(DatasetProjectRelation.project_uid).where(
+                            DatasetProjectRelation.dataset_uid == dataset_uid,
+                            DatasetProjectRelation.deleted_at.is_(None),
+                        )
+                    ),
+                )
+                .values(status = "ready")
+            )
+
         await self.db.commit()
         return result.rowcount > 0
 

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, AliasChoices, field_validator
 from pydantic.alias_generators import to_camel
 
 from app.core.message_i18n import message
+from app.shared.schemas.patch_request import PatchRequest
 from app.modules.datasets.schemas.dataset_data import NormalizationMode, DatasetStatus, MAX_DATASET_YEARS
 from app.modules.datasets.schemas.dataset_data import ETSource
 from app.modules.datasets.schemas.dataset_data import InputResolution
@@ -110,41 +111,32 @@ class DatasetDuplicateRequest(BaseModel):
     include_timeseries: bool = False
 
 
-class DatasetUpdateRequest(BaseModel):
-    """PATCH body: every field optional, same names and validators as create.
+class DatasetUpdateRequest(PatchRequest):
+    """PATCH body, merge patch (see PatchRequest): absent = unchanged. Same names and validators as create.
 
-    Unknown keys are rejected (422). Which of these fields are applied depends on the dataset status,
-    see DatasetService.EDITABLE_FIELDS; a field the status doesn't allow is ignored.
-    A field sent as null counts as not sent.
+    No field can be cleared, so null is rejected (422). Which of these fields are applied depends on
+    the dataset status, see DatasetService.EDITABLE_FIELDS; a field the status doesn't allow is ignored.
     """
-    model_config = ConfigDict(
-        alias_generator = to_camel,
-        populate_by_name = True,
-        extra = "forbid",
-        str_strip_whitespace = True,
-    )
 
-    name: Annotated[str | None, Field(min_length = 1, max_length = 255)] = None
-    basin_id: uuid.UUID | None = None
-    start_date: date | None = None
-    end_date: date | None = None
-    resolution: str | None = None
-    normalization_mode: str | None = None
-    et_source: str | None = None
+    name: Annotated[str, Field(min_length = 1, max_length = 255)] = None
+    basin_id: uuid.UUID = None
+    start_date: date = None
+    end_date: date = None
+    resolution: str = None
+    normalization_mode: str = None
+    et_source: str = None
 
-    # Reuse the create validators; None means "not sent" and is passed through
+    # Reuse the create validators (they only run on a sent value)
     @field_validator("resolution", "normalization_mode", "et_source", "start_date")
     @classmethod
     def validate_like_create(cls, v, info: ValidationInfo):
-        if v is None:
-            return v
         return getattr(DatasetCreateRequest, f"validate_{info.field_name}")(v)
 
     @field_validator("end_date")
     @classmethod
-    def validate_end_date(cls, v: date | None, info: ValidationInfo) -> date | None:
+    def validate_end_date(cls, v: date, info: ValidationInfo) -> date:
         # The year span is checked in the service, where a missing start date falls back to the stored one
-        if v is not None and (v.month, v.day) != (12, 31):
+        if (v.month, v.day) != (12, 31):
             raise ValueError(message("datasets.end_date_not_year_end"))
         return v
 

@@ -137,7 +137,7 @@ class DatasetService:
         dataset, _ = await timeseries_service._get_editable_dataset(uid, locked_message = "datasets.edit_locked")
 
         allowed = self.EDITABLE_FIELDS.get(dataset.status, ("name",))
-        sent = data.model_dump(exclude_none = True)
+        sent = data.sent()
         changes = {
             field: value for field, value in sent.items()
             if field in allowed and value != self._current_value(dataset, field)
