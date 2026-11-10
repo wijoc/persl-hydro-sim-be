@@ -1,5 +1,6 @@
 import uuid
 from collections import defaultdict
+from decimal import Decimal
 from fastapi import HTTPException, status
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +20,6 @@ from app.models.calibration import Calibration
 
 from app.modules.basins.basin_repository import logger
 from app.modules.basins.schemas import BasinUpdateRequest
-from app.modules.projects.schemas import ProjectUpdateRequest
 from app.modules.projects.schemas.project_create import ProjectCreateRequest
 from app.modules.projects.schemas.project_data import ET_PARAMETER_KEYS, ProjectStatus
 
@@ -422,13 +422,84 @@ class ProjectRepository:
         )
         return result.scalars().first()
 
-    async def get_dataset_basin_uid(self, dataset_uid: uuid.UUID) -> uuid.UUID | None:
+    async def get_dataset(self, dataset_uid: uuid.UUID) -> Dataset | None:
+        # FOR SHARE: normalization can't flip the dataset to normalized between this read and the caller's commit,
+        # so the project status derived from it can't miss the waiting_dataset -> ready promotion
         result = await self.db.execute(
-            select(Dataset.basin_uid).where(Dataset.uid == dataset_uid, Dataset.deleted_at.is_(None))
+            select(Dataset)
+            .where(Dataset.uid == dataset_uid, Dataset.deleted_at.is_(None))
+            .with_for_update(read = True)
         )
-        return result.scalar_one_or_none()
+        return result.scalars().first()
 
-    async def create_project(self, data: ProjectCreateRequest, basin_params: BasinParameters) -> Project:
+    async def get_project_dataset(self, project_uid: uuid.UUID) -> Dataset | None:
+        # Same FOR SHARE lock as get_dataset
+        result = await self.db.execute(
+            select(Dataset)
+            .join(DatasetProjectRelation, DatasetProjectRelation.dataset_uid == Dataset.uid)
+            .where(
+                DatasetProjectRelation.project_uid == project_uid,
+                DatasetProjectRelation.deleted_at.is_(None),
+                Dataset.deleted_at.is_(None),
+            )
+            .with_for_update(read = True, of = Dataset)
+        )
+        return result.scalars().first()
+
+    async def get_project_for_update(self, uid: uuid.UUID) -> Project | None:
+        # Row lock held until commit, so an edit can't race the scheduler, a simulate call or another edit
+        result = await self.db.execute(
+            select(Project).where(Project.uid == uid, Project.deleted_at.is_(None)).with_for_update()
+        )
+        return result.scalars().first()
+
+    async def get_project_basin_parameter(self, project_uid: uuid.UUID) -> ProjectBasinParameter | None:
+        result = await self.db.execute(
+            select(ProjectBasinParameter).where(
+                ProjectBasinParameter.project_uid == project_uid, ProjectBasinParameter.deleted_at.is_(None)
+            )
+        )
+        return result.scalars().first()
+
+    async def get_initial_storages(self, project_uid: uuid.UUID) -> dict[str, Decimal]:
+        # Stored once per method with the same value; any row gives the project's value
+        result = await self.db.execute(
+            select(ProjectMethodParameter.parameter_key, ProjectMethodParameter.parameter_value)
+            .where(ProjectMethodParameter.project_uid == project_uid, ProjectMethodParameter.deleted_at.is_(None))
+        )
+        return {key: value for key, value in result.all()}
+
+    async def get_ancestor_uids(self, project_uid: uuid.UUID) -> set[uuid.UUID]:
+        """The project and every parent above it."""
+        ancestors: set[uuid.UUID] = set()
+        current: uuid.UUID | None = project_uid
+        while current and current not in ancestors:
+            ancestors.add(current)
+            current = await self.db.scalar(select(Project.parent_project_uid).where(Project.uid == current))
+        return ancestors
+
+    def add_method_parameters(self, project_uid: uuid.UUID, methods: list[str], initial_soil_moisture: Decimal, initial_groundwater_storage: Decimal) -> None:
+        for method in methods:
+            for key, value in (("initial_soil_moisture", initial_soil_moisture), ("initial_groundwater_storage", initial_groundwater_storage)):
+                self.db.add(ProjectMethodParameter(
+                    uid = uuid.uuid7(),
+                    project_uid = project_uid,
+                    method_name = method,
+                    parameter_key = key,
+                    parameter_value = value,
+                ))
+
+    async def replace_method_parameters(self, project_uid: uuid.UUID, methods: list[str], initial_soil_moisture: Decimal, initial_groundwater_storage: Decimal) -> None:
+        await self.db.execute(delete(ProjectMethodParameter).where(ProjectMethodParameter.project_uid == project_uid))
+        self.add_method_parameters(project_uid, methods, initial_soil_moisture, initial_groundwater_storage)
+
+    async def replace_dataset(self, project_uid: uuid.UUID, dataset_uid: uuid.UUID | None) -> None:
+        """Link the project to dataset_uid, or unlink it when None."""
+        await self.db.execute(delete(DatasetProjectRelation).where(DatasetProjectRelation.project_uid == project_uid))
+        if dataset_uid:
+            self.db.add(DatasetProjectRelation(uid = uuid.uuid7(), project_uid = project_uid, dataset_uid = dataset_uid))
+
+    async def create_project(self, data: ProjectCreateRequest, basin_params: BasinParameters, status: ProjectStatus) -> Project:
         project_uid = uuid.uuid7()
 
         project = Project(
@@ -438,10 +509,12 @@ class ProjectRepository:
             methods = data.methods,
             simulation_resolution = data.resolution,
             parent_project_uid = data.parent_project_id,
-            status = data.status.value,
+            status = status.value,
             is_scenario = data.is_scenario,
         )
         self.db.add(project)
+        # The child tables have no ORM relationship to Project, so insert the project row before them
+        await self.db.flush()
 
         params = ProjectBasinParameter(
             uid = uuid.uuid7(),
@@ -460,100 +533,17 @@ class ProjectRepository:
         )
         self.db.add(params)
 
-        for method in data.methods:
-            soil_moisture_param = ProjectMethodParameter(
-                uid = uuid.uuid7(),
-                project_uid = project_uid,
-                method_name = method,
-                parameter_key = "initial_soil_moisture",
-                parameter_value = data.initial_soil_moisture,
-            )
-            groundwater_param = ProjectMethodParameter(
-                uid = uuid.uuid7(),
-                project_uid = project_uid,
-                method_name = method,
-                parameter_key = "initial_groundwater_storage",
-                parameter_value = data.initial_groundwater_storage,
-            )
-            self.db.add(soil_moisture_param)
-            self.db.add(groundwater_param)
+        self.add_method_parameters(project_uid, data.methods, data.initial_soil_moisture, data.initial_groundwater_storage)
 
         if data.dataset_id:
-            dataset_relation = DatasetProjectRelation(
-                uid = uuid.uuid7(),
-                project_uid = project_uid,
-                dataset_uid = data.dataset_id,
-            )
-            self.db.add(dataset_relation)
+            self.db.add(DatasetProjectRelation(uid = uuid.uuid7(), project_uid = project_uid, dataset_uid = data.dataset_id))
 
         await self.db.flush()
         await self.db.refresh(project)
         return project
 
-    async def update_project(self, uid: uuid.UUID, data: ProjectUpdateRequest) -> Project | None:
-        result = await self.db.execute(select(Project).where(Project.uid == uid))
-        project = result.scalars().first()
-        if not project:
-            return None
-
-        project.name = data.name
-        project.basin_uid = data.basin_id
-        project.methods = data.methods
-        project.simulation_resolution = data.resolution
-        project.parent_project_uid = data.parent_project_id
-        project.status = data.status.value
-        project.is_scenario = data.is_scenario
-
-        basin_params_result = await self.db.execute(select(ProjectBasinParameter).where(ProjectBasinParameter.project_uid == uid))
-        basin_params = basin_params_result.scalars().first()
-        if basin_params:
-            basin_params.infiltration_coefficient = data.infiltration_coefficient
-            basin_params.runoff_coefficient = data.runoff_coefficient
-            basin_params.soil_moisture_capacity_mm = data.soil_moisture_capacity
-            basin_params.baseflow_factor = data.baseflow_factor
-            basin_params.exposed_surface_factor = data.exposed_surface_factor
-        else:
-            basin_params = ProjectBasinParameter(
-                uid = uuid.uuid7(),
-                project_uid = uid,
-                infiltration_coefficient = data.infiltration_coefficient,
-                runoff_coefficient = data.runoff_coefficient,
-                soil_moisture_capacity_mm = data.soil_moisture_capacity,
-                baseflow_factor = data.baseflow_factor,
-                exposed_surface_factor = data.exposed_surface_factor,
-                basin_default_parameters = [],
-            )
-            self.db.add(basin_params)
-
-        await self.db.execute(delete(ProjectMethodParameter).where(ProjectMethodParameter.project_uid == uid))
-
-        for method in data.methods:
-            self.db.add(ProjectMethodParameter(
-                uid = uuid.uuid7(),
-                project_uid = uid,
-                method_name = method,
-                parameter_key = "initial_soil_moisture",
-                parameter_value = data.initial_soil_moisture,
-            ))
-            self.db.add(ProjectMethodParameter(
-                uid = uuid.uuid7(),
-                project_uid = uid,
-                method_name = method,
-                parameter_key = "initial_groundwater_storage",
-                parameter_value = data.initial_groundwater_storage,
-            ))
-
-        await self.db.execute(delete(DatasetProjectRelation).where(DatasetProjectRelation.project_uid == uid))
-        if data.dataset_id:
-            self.db.add(DatasetProjectRelation(
-                uid = uuid.uuid7(),
-                project_uid = uid,
-                dataset_uid = data.dataset_id,
-            ))
-
+    async def flush(self) -> None:
         await self.db.flush()
-        await self.db.refresh(project)
-        return project
 
 
     async def update(self, uid: uuid.UUID, **kwargs) -> Project | None:

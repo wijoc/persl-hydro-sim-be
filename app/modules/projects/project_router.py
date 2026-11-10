@@ -103,7 +103,7 @@ async def list_projects(
     responses = {
         status.HTTP_400_BAD_REQUEST: {
             "model": ApiError,
-            "description": "Dataset does not belong to the selected basin",
+            "description": "Dataset does not belong to the selected basin, or a monthly dataset for a biweekly project",
         },
         status.HTTP_404_NOT_FOUND: {
             "model": ApiNotFound,
@@ -218,7 +218,23 @@ async def get_project_detail(
     )
 
 
-@router.put("/{uid}", response_model = ApiResponse[ProjectUpdateResponse], status_code = status.HTTP_200_OK)
+@router.patch(
+    "/{uid}",
+    response_model = ApiResponse[ProjectUpdateResponse],
+    status_code = status.HTTP_200_OK,
+    summary = "Edit a project",
+    description = (
+        "JSON body, every field optional, same names as create; `status` can't be sent. "
+        "Only `draft`, `waiting_dataset` and `failed` projects can be edited. After the edit the status is set from the dataset: "
+        "no dataset `draft`, dataset not normalized `waiting_dataset`, dataset normalized `ready` (the scheduler can then run it)."
+    ),
+    responses = {
+        status.HTTP_400_BAD_REQUEST: {"model": ApiError, "description": "Dataset basin or resolution mismatch, parent cycle, scenario without parent, soil moisture above capacity"},
+        status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Project, basin, parent project or dataset not found"},
+        status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Project is ready, running, completed or archived"},
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Unknown field or invalid value"},
+    }
+)
 async def update_project(
     service: Annotated[ProjectService, Depends(_get_service)],
     uid: uuid.UUID,

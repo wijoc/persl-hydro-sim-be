@@ -25,7 +25,6 @@ class ProjectCreateRequest(HydrologyParameters):
     methods: Annotated[list[str], Field(min_length = 1)]
     basin_id: uuid.UUID
     dataset_id: Annotated[uuid.UUID | None, Field(default = None)]
-    status: Annotated[ProjectStatus, Field(default = ProjectStatus.DRAFT)]
 
     @field_validator("resolution")
     @classmethod

@@ -19,7 +19,9 @@ from app.modules.projects.schemas.project_responses import (
 )
 from app.modules.projects.schemas.project_create import ProjectCreateRequest, ProjectCreateResponse
 from app.modules.projects.schemas.project_update import ProjectUpdateRequest, ProjectUpdateResponse
-from app.modules.projects.schemas.project_data import ProjectStatus, MethodFilter
+from app.modules.projects.schemas.project_data import ProjectStatus, MethodFilter, OutputResolution, ET_PARAMETER_KEYS
+from app.modules.datasets.schemas.dataset_data import DatasetStatus, InputResolution
+from app.models.dataset import Dataset
 
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
@@ -33,6 +35,31 @@ logger = logging.getLogger(__name__)
 class ProjectService:
     def __init__(self, repository: ProjectRepository):
         self.repository = repository
+
+    # Statuses whose project hasn't run yet (or whose run failed): nothing depends on the stored parameters
+    EDITABLE_STATUSES = (ProjectStatus.DRAFT.value, ProjectStatus.WAITING_DATASET.value, ProjectStatus.FAILED.value)
+
+    # Request field -> ProjectBasinParameter column
+    _BASIN_PARAMETER_FIELDS = {
+        "infiltration_coefficient": "infiltration_coefficient",
+        "runoff_coefficient": "runoff_coefficient",
+        "soil_moisture_capacity": "soil_moisture_capacity_mm",
+        "baseflow_factor": "baseflow_factor",
+        "exposed_surface_factor": "exposed_surface_factor",
+        **{key: key for key in ET_PARAMETER_KEYS},
+    }
+
+    # Request field -> Project column
+    _PROJECT_FIELDS = {
+        "name": "name",
+        "is_scenario": "is_scenario",
+        "parent_project_id": "parent_project_uid",
+        "resolution": "simulation_resolution",
+        "methods": "methods",
+        "basin_id": "basin_uid",
+    }
+
+    _INITIAL_STORAGE_FIELDS = ("initial_soil_moisture", "initial_groundwater_storage")
 
     async def get_all_projects(self, query_params: ProjectFilter) -> tuple[list[ProjectResponse] | list[ProjectOptionResponse], PaginationResponse | None]:
         # Whitelist of allowed sortable columns
@@ -100,6 +127,28 @@ class ProjectService:
             )
         return ProjectDetailResponse.model_validate(project)
 
+    @staticmethod
+    def _status_for_dataset(dataset: Dataset | None) -> ProjectStatus:
+        """Project status from its dataset; basin, methods and parameters are already enforced by the request checks.
+
+        A normalized dataset always has data for the project resolution (checked by _check_dataset).
+        """
+        if dataset is None:
+            return ProjectStatus.DRAFT
+        if dataset.status == DatasetStatus.NORMALIZED.value:
+            return ProjectStatus.READY
+        return ProjectStatus.WAITING_DATASET
+
+    @staticmethod
+    def _check_dataset(dataset: Dataset | None, basin_uid: uuid.UUID, resolution: str) -> None:
+        if not dataset:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("datasets.not_found"))
+        if dataset.basin_uid != basin_uid:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("projects.dataset_basin_mismatch"))
+        # Normalization only aggregates up: a monthly dataset has no biweekly data
+        if resolution == OutputResolution.BIWEEKLY.value and dataset.input_resolution == InputResolution.MONTHLY.value:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("projects.dataset_resolution_mismatch"))
+
     async def create_project(self, data: ProjectCreateRequest) -> ProjectCreateResponse:
         # Sanitize free-text string fields (resolution and methods are sanitized by the request schema)
         data.name = data.name.strip()
@@ -118,39 +167,97 @@ class ProjectService:
                 detail = message("projects.parent_not_found")
             )
 
+        dataset = None
         if data.dataset_id:
-            dataset_basin_uid = await self.repository.get_dataset_basin_uid(data.dataset_id)
-            if not dataset_basin_uid:
-                raise HTTPException(
-                    status_code = status.HTTP_404_NOT_FOUND,
-                    detail = message("datasets.not_found")
-                )
-            if dataset_basin_uid != data.basin_id:
-                raise HTTPException(
-                    status_code = status.HTTP_400_BAD_REQUEST,
-                    detail = message("projects.dataset_basin_mismatch")
-                )
+            dataset = await self.repository.get_dataset(data.dataset_id)
+            self._check_dataset(dataset, data.basin_id, data.resolution)
 
-        project = await self.repository.create_project(data, basin_params)
+        project = await self.repository.create_project(data, basin_params, self._status_for_dataset(dataset))
         return ProjectCreateResponse.model_validate(project)
 
     async def update_project(self, uid: uuid.UUID, data: ProjectUpdateRequest) -> ProjectUpdateResponse:
-        # Check if project exists
-        project_exists = await self.repository.check_project_exists(uid)
-        if not project_exists:
-            raise HTTPException(
-                status_code = status.HTTP_404_NOT_FOUND,
-                detail = message("projects.not_found")
+        """Edit a project that hasn't run yet; the status is then derived from its dataset again.
+
+        draft / waiting_dataset / failed: every field. Anything else: 409.
+        A field sent with its stored value counts as unchanged.
+        """
+        project = await self.repository.get_project_for_update(uid)
+        if not project:
+            raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("projects.not_found"))
+        if project.status not in self.EDITABLE_STATUSES:
+            raise HTTPException(status_code = status.HTTP_409_CONFLICT, detail = message("projects.edit_locked"))
+
+        params = await self.repository.get_project_basin_parameter(uid)
+        storages = await self.repository.get_initial_storages(uid)
+        dataset = await self.repository.get_project_dataset(uid)
+
+        defaults = list(params.basin_default_parameters or [])
+        current = {
+            **{field: getattr(project, column) for field, column in self._PROJECT_FIELDS.items()},
+            **{field: getattr(params, column) for field, column in self._BASIN_PARAMETER_FIELDS.items()},
+            # An ET constant on the basin default reads as null, so sending a value pins it and null on a pinned one resets it
+            **{key: None for key in defaults},
+            **{field: storages.get(field) for field in self._INITIAL_STORAGE_FIELDS},
+            "dataset_id": dataset.uid if dataset else None,
+        }
+        changes = {field: value for field, value in data.sent().items() if value != current[field]}
+        result = {**current, **changes}
+
+        new_basin_params = None
+        if "basin_id" in changes:
+            new_basin_params = await self.repository.get_basin_parameters(changes["basin_id"])
+            if not new_basin_params:
+                raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("basins.not_found"))
+
+        if changes.get("parent_project_id"):
+            if not await self.repository.check_project_exists(changes["parent_project_id"]):
+                raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("projects.parent_not_found"))
+            # The project itself or one of its descendants can't become its parent
+            if uid in await self.repository.get_ancestor_uids(changes["parent_project_id"]):
+                raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("projects.parent_cycle"))
+        if result["is_scenario"] and not result["parent_project_id"]:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("projects.scenario_parent_required"))
+
+        if "dataset_id" in changes:
+            # null unlinks the dataset
+            dataset = await self.repository.get_dataset(changes["dataset_id"]) if changes["dataset_id"] else None
+            if changes["dataset_id"] and not dataset:
+                raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("datasets.not_found"))
+        if dataset and changes.keys() & {"dataset_id", "basin_id", "resolution"}:
+            self._check_dataset(dataset, result["basin_id"], result["resolution"])
+
+        if changes.keys() & {"initial_soil_moisture", "soil_moisture_capacity"} and result["initial_soil_moisture"] > result["soil_moisture_capacity"]:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("projects.soil_moisture_above_capacity"))
+
+        for field, column in self._PROJECT_FIELDS.items():
+            if field in changes:
+                setattr(project, column, changes[field])
+
+        cleared = [key for key in ET_PARAMETER_KEYS if key in changes and changes[key] is None]
+        for field, column in self._BASIN_PARAMETER_FIELDS.items():
+            if field in changes and changes[field] is not None:
+                setattr(params, column, changes[field])
+                if field in defaults:
+                    defaults.remove(field)
+        defaults += cleared
+        # ET constants on the basin default: the cleared ones, and all of them when the basin changed
+        refill = defaults if new_basin_params else cleared
+        if refill:
+            basin_params = new_basin_params or await self.repository.get_basin_parameters(project.basin_uid)
+            for key in refill:
+                setattr(params, key, getattr(basin_params, key) if basin_params else None)
+        params.basin_default_parameters = defaults
+
+        if changes.keys() & {"methods", *self._INITIAL_STORAGE_FIELDS}:
+            await self.repository.replace_method_parameters(
+                uid, result["methods"], result["initial_soil_moisture"], result["initial_groundwater_storage"]
             )
+        if "dataset_id" in changes:
+            await self.repository.replace_dataset(uid, changes["dataset_id"])
 
-        # Sanitize free-text string fields (strip leading/trailing whitespace)
-        data.name = data.name.strip()
-        data.resolution = data.resolution.strip()
-        if data.methods:
-            data.methods = [m.strip() for m in data.methods]
-
-        project = await self.repository.update_project(uid, data)
-        return ProjectUpdateResponse.model_validate(project)
+        project.status = self._status_for_dataset(dataset).value
+        await self.repository.flush()
+        return ProjectUpdateResponse(uid = project.uid, name = project.name, status = project.status)
 
     async def show_structured_project(self, uid: uuid.UUID) -> ProjectDetailStructuredResponse:
         data = await self.repository.get_project_structure_components(uid)

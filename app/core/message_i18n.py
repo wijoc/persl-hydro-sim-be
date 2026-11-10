@@ -35,6 +35,11 @@ _messages: dict[str, dict[str, str]] = {
         "projects.not_found":      "Project not found.",
         "projects.parent_not_found":       "Parent project not found.",
         "projects.dataset_basin_mismatch": "Dataset does not belong to the selected basin.",
+        "projects.dataset_resolution_mismatch": "A monthly dataset has no biweekly data; use a daily or biweekly dataset for a biweekly project.",
+        "projects.edit_locked":             "Project can only be edited while it is draft, waiting for its dataset or failed.",
+        "projects.parent_cycle":            "A project cannot be its own parent or the parent of one of its parents.",
+        "projects.scenario_parent_required": "A scenario project needs a parent project.",
+        "projects.soil_moisture_above_capacity": "initialSoilMoisture must be less than or equal to soilMoistureCapacity.",
 
         # Calibration
         "projects.calibration.created": "Calibration created successfully.",
@@ -137,6 +142,11 @@ _messages: dict[str, dict[str, str]] = {
         "projects.not_found":      "Project tidak ditemukan.",
         "projects.parent_not_found":       "Parent project tidak ditemukan.",
         "projects.dataset_basin_mismatch": "Dataset bukan milik basin yang dipilih.",
+        "projects.dataset_resolution_mismatch": "Dataset bulanan tidak memiliki data dua mingguan; gunakan dataset harian atau dua mingguan untuk project dua mingguan.",
+        "projects.edit_locked":             "Project hanya dapat diubah saat berstatus draft, menunggu dataset, atau gagal.",
+        "projects.parent_cycle":            "Project tidak dapat menjadi parent dirinya sendiri atau parent dari salah satu parent-nya.",
+        "projects.scenario_parent_required": "Project skenario membutuhkan parent project.",
+        "projects.soil_moisture_above_capacity": "initialSoilMoisture harus kurang dari atau sama dengan soilMoistureCapacity.",
 
         # Calibration
         "projects.calibration.created": "Kalibrasi berhasil dibuat.",
