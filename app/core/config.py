@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     WORKER_BACKEND: str = "local" # local, celery
     REDIS_URI: str | None = None
 
+    # Generated report files, relative to the working directory (/app in docker) or absolute.
+    # Must be a persistent volume in production, see docs/report_generation.md
+    REPORT_STORAGE_DIR: str = "storage/reports"
+
     @property
     def cors_origins(self) -> list[str]:
         if not self.BACKEND_CORS_ORIGINS:

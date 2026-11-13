@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+
+    <title>{{ data.name }}</title>
+
+    <style>
+      /* Colours of the frontend (token.css, Tailwind): gray-800 text, gray-500 muted, primary teal, accent teal-50 */
+      @page {
+        size: A4 landscape;
+        margin: 15mm 14mm 14mm 14mm;
+        /* Names come from the (escaped) document via string-set, never written into this stylesheet */
+        @top-left { content: string(project-name); font-family: "DejaVu Sans", sans-serif; font-size: 7.5pt; color: #6b7280; }
+        @top-right { content: string(report-name); font-family: "DejaVu Sans", sans-serif; font-size: 7.5pt; color: #6b7280; }
+        @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "DejaVu Sans", sans-serif; font-size: 7.5pt; color: #6b7280; }
+      }
+      body { font-family: "DejaVu Sans", sans-serif; font-size: 8pt; color: #1f2937; }
+
+      /* Report header, like the project page header */
+      .report-header { margin: 0 0 6mm; padding-bottom: 4mm; border-bottom: 1px solid #e5e7eb; }
+      h1 { font-size: 17pt; font-weight: bold; margin: 0 0 1.5mm; string-set: report-name content(); }
+      .project-name { font-size: 11pt; font-weight: bold; margin: 0 0 1mm; string-set: project-name content(); }
+      .meta { color: #6b7280; margin: 0.6mm 0 0; }
+      .meta .sep { color: #d1d5db; padding: 0 1.5mm; }
+
+      section { margin-bottom: 7mm; }
+      /* summary, parameters and structure share pages; every other section starts a new one */
+      section + section:not(.flowing) { break-before: page; }
+      .section-header { border-left: 2.5pt solid #009689; padding-left: 2.5mm; margin: 0 0 3.5mm; break-after: avoid; }
+      h2 { font-size: 11.5pt; font-weight: bold; margin: 0; }
+      .subtitle { color: #6b7280; font-size: 7.5pt; margin: 0.8mm 0 0; }
+      .note { color: #6b7280; margin: 0 0 2mm; }
+
+      /* Cards: summary widgets, parameters */
+      .group-title { font-size: 6.5pt; font-weight: bold; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3pt; margin: 3mm 0 1.5mm; break-after: avoid; }
+      .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2mm; margin-bottom: 2mm; }
+      .card { border: 0.75pt solid #e5e7eb; border-radius: 1.5mm; padding: 1.8mm 2.2mm; break-inside: avoid; }
+      .card .label { color: #6b7280; font-size: 6.5pt; }
+      .card .value { font-weight: bold; font-size: 9.5pt; margin-top: 0.6mm; }
+      .card .unit { font-weight: normal; color: #6b7280; font-size: 7pt; }
+
+      /* Flow Summary cards, border colour = the series colour in the charts */
+      .flow-title { font-size: 9pt; font-weight: bold; margin: 0; }
+      .flow-title span { font-size: 7pt; font-weight: normal; color: #9ca3af; }
+      .flow-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5mm; margin: 2mm 0 4mm; }
+      .flow-card { border: 0.75pt solid #e5e7eb; border-left-width: 2.5pt; border-radius: 2mm; padding: 2.5mm 3mm; break-inside: avoid; }
+      .flow-card .name { font-weight: bold; font-size: 7.5pt; }
+      .flow-card .sub { color: #6b7280; font-size: 6.5pt; }
+      .flow-card .headline { font-size: 13pt; font-weight: bold; margin-top: 1mm; }
+      .flow-card .headline span { font-size: 7pt; font-weight: normal; color: #6b7280; }
+      .flow-card .caption { color: #6b7280; font-size: 6pt; }
+      .flow-card table { width: 100%; border-collapse: collapse; margin-top: 2mm; border-top: 0.75pt solid #f3f4f6; font-size: 6.5pt; }
+      .flow-card th, .flow-card td { padding: 0.8mm 0 0.4mm 1.5mm; white-space: nowrap; }
+      .flow-card th { color: #9ca3af; font-weight: normal; text-align: right; }
+      .flow-card td { text-align: right; font-weight: bold; }
+      .flow-card td.row-label { text-align: left; font-weight: normal; color: #4b5563; padding-left: 0; }
+      .flow-card td small { display: block; font-weight: normal; color: #9ca3af; font-size: 5.5pt; }
+      .flow-card td.empty { font-weight: normal; color: #9ca3af; }
+
+      /* Chart panel, like the frontend chart cards */
+      .panel { background: #fafafb; border: 0.75pt solid #f3f4f6; border-radius: 2.5mm; padding: 3mm; margin: 0 0 4mm; break-inside: avoid; }
+      .figure { width: 100%; display: block; }
+      /* One chart per year: the panel runs over pages, breaking only between charts */
+      .panel.stack { break-inside: auto; }
+      .panel.stack .figure { break-inside: avoid; margin-bottom: 2mm; }
+      .map { display: block; max-width: 100%; max-height: 150mm; margin: 0 auto 4mm; border: 0.75pt solid #e5e7eb; border-radius: 2mm; }
+
+      /* Tables, like the frontend DataTable. Fixed layout: equal columns without measuring every cell, much faster on big tables */
+      table.data { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 5mm; font-size: 7pt; border: 0.75pt solid #d1d5db; }
+      thead { display: table-header-group; }
+      tr { break-inside: avoid; }
+      table.data th { background: #f0fdfa; font-weight: bold; text-align: left; font-size: 6.5pt; hyphens: auto; overflow-wrap: break-word; }
+      table.data th, table.data td { border: 0.5pt solid #e5e7eb; padding: 0.7mm 1.5mm; vertical-align: middle; }
+      /* numbers stay on one line; text wraps inside its column instead of running into the next one */
+      table.data td { overflow-wrap: anywhere; white-space: pre-line; color: #374151; }
+      table.data td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+      table.data td.empty, .empty { color: #9ca3af; }
+      td.strong { font-weight: bold; color: #1f2937; }
+      td.accent { color: #0d9488; font-weight: bold; }
+      td.tree { font-weight: bold; color: #374151; }
+
+      /* Badges (BaseBadge variants) */
+      .badge { display: inline-block; padding: 0.2mm 1.3mm; border-radius: 0.8mm; font-size: 6pt; border: 0.5pt solid transparent; white-space: nowrap; }
+      .type-project { background: #0d9488; color: #fff; }
+      .type-simulation { background: #3b82f6; color: #fff; }
+      .type-calibration { background: #7c3aed; color: #fff; }
+      .type-scenario { background: #f97316; color: #fff; }
+      .status-completed { background: #f0fdfa; color: #009689; border-color: #b2dfdb; }
+      .status-running { background: #3b82f6; color: #fff; }
+      .status-pending { background: #fef9c3; color: #854d0e; border-color: #fef08a; }
+      .status-other { background: #f3f4f6; color: #1f2937; border-color: #e5e7eb; }
+      .check { color: #22c55e; font-weight: bold; padding-right: 0.8mm; }
+    </style>
+  </head>
+  <body>
+    {% set project = data.project %}
+    <div class="report-header">
+      <h1>{{ data.name }}</h1>
+      <p class="project-name">{{ project.name }}</p>
+      <p class="meta">
+        {{ project.basin.name }}<span class="sep">|</span>{{ project.resolution | capitalize }}<span class="sep">|</span>{{ methods }}
+        {%- if project.dataset %}<span class="sep">|</span>{{ project.dataset.name }} ({{ project.dataset.start_date.strftime("%Y-%m-%d") }} to {{ project.dataset.end_date.strftime("%Y-%m-%d") }}){% endif %}
+      </p>
+      <p class="meta">Generated {{ data.generated_at.strftime("%Y-%m-%d %H:%M:%S %z") }}{% if project.last_simulation_run %}<span class="sep">|</span>Last simulation {{ project.last_simulation_run.strftime("%Y-%m-%d %H:%M:%S") }}{% endif %}</p>
+    </div>
+
+    {% for item in sections %}
+      {% set section = item.section %}
+      <section{% if item.flowing %} class="flowing"{% endif %}>
+        <div class="section-header">
+          <h2>{{ section.title }}</h2>
+          {% if section.subtitle %}<p class="subtitle">{{ section.subtitle }}</p>{% endif %}
+        </div>
+
+        {% for group in section.cards %}
+          {% if group.title %}<p class="group-title">{{ group.title }}</p>{% endif %}
+          <div class="cards">
+            {% for card in group.cards %}
+            <div class="card"><div class="label">{{ card.label }}</div><div class="value">{{ number(card.value) }}{% if card.unit %} <span class="unit">{{ card.unit }}</span>{% endif %}</div></div>
+            {% endfor %}
+          </div>
+        {% endfor %}
+
+        {% if section.flow_cards %}
+        <p class="flow-title">Flow Summary <span>· whole simulation</span></p>
+        <p class="subtitle">How much flow the river can be relied on, and its driest and wettest periods.</p>
+        <div class="flow-cards">
+          {% for card in section.flow_cards %}
+            {# card.color comes from report_charts constants, never from the request #}
+            <div class="flow-card" style="border-left-color: {{ card.color }}">
+              <div class="name" style="color: {{ card.color }}">{{ card.title }}</div>
+              <div class="sub">{{ card.subtitle }}</div>
+              <div class="headline">{{ number(card.value, 4) }} <span>{{ card.unit }}</span></div>
+              <div class="caption">{{ card.caption }}</div>
+              <table>
+                <thead><tr><th></th><th>Lowest</th><th>Mean</th><th>Highest</th></tr></thead>
+                <tbody>
+                  {% for range in card.ranges %}
+                  <tr>
+                    <td class="row-label">{{ range.label }}</td>
+                    {% if range.lowest %}
+                    <td>{{ number(range.lowest[0], 4) }}<small>{{ range.lowest[1] }}</small></td>
+                    <td>{{ number(range.mean, 4) }}</td>
+                    <td>{{ number(range.highest[0], 4) }}<small>{{ range.highest[1] }}</small></td>
+                    {% else %}
+                    <td colspan="3" class="empty">No data</td>
+                    {% endif %}
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if section.image %}
+          <img class="map" src="{{ section.image }}" alt="Basin map">
+        {% endif %}
+        {% if item.charts %}
+          <div class="panel{% if item.charts|length > 1 %} stack{% endif %}">
+            {% for chart in item.charts %}
+              <img class="figure" src="{{ chart }}" alt="{{ section.title }} chart{% if item.charts|length > 1 %} {{ loop.index }} of {{ item.charts|length }}{% endif %}">
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% for note in section.notes %}
+          <p class="note">{{ note }}</p>
+        {% endfor %}
+
+        {% for table in item.tables %}
+          {% set level_index = table.level_index %}
+          <table class="data">
+            {# Fixed layout takes the column widths from the header row (WeasyPrint ignores <col> widths) #}
+            <thead>
+              <tr>
+                {% for column in table.columns %}
+                  {% if column.style != "level" %}
+                    <th{% if column.width %} style="width: {{ column.width }}"{% endif %}>{{ column.title }}</th>
+                  {% endif %}
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in table.rows %}
+              <tr>
+                {%- for column in table.columns %}{% set value = row[loop.index0] %}
+                {%- if column.style == "level" %}
+                {%- elif column.style == "tree" %}<td class="tree" style="padding-left: {{ 1.5 + (row[level_index] - 1) * 4 }}mm">{{ value }}</td>
+                {%- elif column.style == "type" %}<td>{% if value %}<span class="badge type-{{ value }}">{{ value | capitalize }}</span>{% else %}<span class="empty">—</span>{% endif %}</td>
+                {%- elif column.style == "status" %}<td>{% if value %}{% if value == "completed" %}<span class="check">✓</span>{% endif %}<span class="badge status-{{ value if value in ("completed", "running", "pending") else "other" }}">{{ value }}</span>{% else %}<span class="empty">—</span>{% endif %}</td>
+                {%- else %}<td class="{% if value is number %}num{% endif %}{% if value is none %} empty{% endif %}{% if column.style %} {{ column.style }}{% endif %}">{{ number(value, column.decimals) }}</td>
+                {%- endif %}
+                {%- endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% endfor %}
+      </section>
+    {% endfor %}
+  </body>
+</html>

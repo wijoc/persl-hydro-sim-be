@@ -17,6 +17,7 @@ from app.modules.system.system_router import router as system_router
 from app.modules.settings.infiltration_coefficient_router import router as infiltration_coefficient_router
 from app.modules.settings.setting_router import router as setting_router
 from app.modules.jobs.router import router as job_router
+from app.modules.reports.report_router import router as report_router
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.config import settings
@@ -76,6 +77,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets the browser read the report file name
+    expose_headers=["Content-Disposition"],
 )
 
 # Register global exception handlers.
@@ -100,6 +103,7 @@ api_router.include_router(system_router)
 api_router.include_router(infiltration_coefficient_router) # before setting_router, "/settings/{key}" would capture it
 api_router.include_router(setting_router)
 api_router.include_router(job_router)
+api_router.include_router(report_router)
 
 app.include_router(api_router)
 

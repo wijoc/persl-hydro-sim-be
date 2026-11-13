@@ -10,6 +10,7 @@ from app.modules.datasets.hydrology_service import HydrologyService
 from app.modules.simulations.simulation_service import SimulationService
 from app.modules.datasets.evapotranspiration_service import EvapotranspirationService
 from app.core.task_manager import task_manager
+from app.modules.reports.report_service import build_report_service
 from app.core.config import settings
 import logging
 
@@ -109,6 +110,14 @@ async def run_automatic_calibration_simulations():
     except Exception as e:
         logger.error(f"Error in automatic calibration simulations job: {e}")
 
+async def run_report_cleanup():
+    try:
+        async with async_session() as db:
+            await build_report_service(db).cleanup_expired_reports()
+            await db.commit()
+    except Exception as e:
+        logger.error(f"Error in report cleanup job: {e}")
+
 scheduler = AsyncIOScheduler()
 
 def start_scheduler():
@@ -131,6 +140,13 @@ def start_scheduler():
         'interval',
         seconds = settings.WORKER_POLL_INTERVAL,
         id = 'automatic_calibration_simulation_job',
+        replace_existing = True
+    )
+    scheduler.add_job(
+        run_report_cleanup,
+        'interval',
+        hours = 1,
+        id = 'report_cleanup_job',
         replace_existing = True
     )
     scheduler.start()

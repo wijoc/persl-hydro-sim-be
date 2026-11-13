@@ -49,6 +49,13 @@ _messages: dict[str, dict[str, str]] = {
         "projects.calibration.no_change":     "At least one parameter must differ from the current project parameters.",
         "projects.calibration.not_completed": "Calibration simulation is not completed yet.",
 
+        # Reports
+        "reports.list_success":   "Reports retrieved successfully.",
+        "reports.created":        "Report generated successfully.",
+        "reports.deleted":        "Report deleted successfully.",
+        "reports.not_found":      "Report not found.",
+        "reports.expired":        "Report has expired. Generate it again.",
+
         # Simulations
         "simulations.enqueued":    "Simulation process enqueued successfully.",
         "simulations.not_found":         "Simulation not found.",
@@ -158,6 +165,13 @@ _messages: dict[str, dict[str, str]] = {
         "projects.calibration.not_found":     "Kalibrasi tidak ditemukan.",
         "projects.calibration.no_change":     "Minimal satu parameter harus berbeda dari parameter project saat ini.",
         "projects.calibration.not_completed": "Simulasi kalibrasi belum berstatus completed.",
+
+        # Reports
+        "reports.list_success":   "Laporan berhasil diambil.",
+        "reports.created":        "Laporan berhasil dibuat.",
+        "reports.deleted":        "Laporan berhasil dihapus.",
+        "reports.not_found":      "Laporan tidak ditemukan.",
+        "reports.expired":        "Laporan sudah kedaluwarsa. Buat ulang laporan.",
 
         # Simulations
         "simulations.enqueued":    "Proses simulasi berhasil dimasukkan ke antrean.",

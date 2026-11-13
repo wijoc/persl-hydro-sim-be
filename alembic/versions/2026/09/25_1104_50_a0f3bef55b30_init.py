@@ -588,27 +588,27 @@ def upgrade() -> None:
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('uid', sa.UUID(), nullable=False),
     sa.Column('project_uid', sa.UUID(), nullable=False),
-    sa.Column('simulation_uid', sa.UUID(), nullable=False),
-    sa.Column('calibration_uid', sa.UUID(), nullable=True),
+    sa.Column('simulation_uid', sa.UUID(), nullable=True),
     sa.Column('name', sa.String(length=255), nullable=False),
     sa.Column('file_format', sa.String(length=10), nullable=False),
-    sa.Column('file_size', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('sections', sa.JSON(), nullable=False),
+    sa.Column('file_size', sa.BigInteger(), nullable=False),
     sa.Column('file_path', sa.String(length=255), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_by', sa.UUID(), nullable=True),
     sa.Column('deleted_by', sa.UUID(), nullable=True),
-    sa.ForeignKeyConstraint(['calibration_uid'], ['simulation_results.uid'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['created_by'], ['users.uid'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['deleted_by'], ['users.uid'], ondelete='SET NULL'),
-    sa.ForeignKeyConstraint(['project_uid'], ['simulation_results.uid'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['simulation_uid'], ['simulation_results.uid'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['project_uid'], ['projects.uid'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['simulation_uid'], ['simulations.uid'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('uid')
     )
-    op.create_index(op.f('ix_reports_calibration_uid'), 'reports', ['calibration_uid'], unique=False)
     op.create_index(op.f('ix_reports_created_by'), 'reports', ['created_by'], unique=False)
     op.create_index(op.f('ix_reports_deleted_by'), 'reports', ['deleted_by'], unique=False)
+    op.create_index(op.f('ix_reports_expires_at'), 'reports', ['expires_at'], unique=False)
     op.create_index(op.f('ix_reports_project_uid'), 'reports', ['project_uid'], unique=False)
     op.create_index(op.f('ix_reports_simulation_uid'), 'reports', ['simulation_uid'], unique=False)
     op.create_table('simulation_result_fj_mocks',
@@ -687,7 +687,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_reports_project_uid'), table_name='reports')
     op.drop_index(op.f('ix_reports_deleted_by'), table_name='reports')
     op.drop_index(op.f('ix_reports_created_by'), table_name='reports')
-    op.drop_index(op.f('ix_reports_calibration_uid'), table_name='reports')
+    op.drop_index(op.f('ix_reports_expires_at'), table_name='reports')
     op.drop_table('reports')
     op.drop_index(op.f('ix_simulation_results_simulation_uid'), table_name='simulation_results')
     op.drop_index(op.f('ix_simulation_results_simulation_parameter_uid'), table_name='simulation_results')

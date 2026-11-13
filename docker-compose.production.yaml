@@ -8,6 +8,11 @@ services:
     env_file:
       - .env.production # Use a specific prod env file, or rely on system env vars
     restart: always
+    volumes:
+      - reports:/app/storage # generated reports, kept 7 days; survives image rebuilds
     # remove extra_hosts if the database live in it's own service like RDS
     extra_hosts:
       - "host.docker.internal:host-gateway" # Crucial for reaching host DB
+
+volumes:
+  reports:

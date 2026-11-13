@@ -144,3 +144,5 @@ dmypy.json
 .editorconfig
 .gemini/
 
+# Generated report files (settings.REPORT_STORAGE_DIR)
+storage/
