@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, update, asc, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.organization import Organization
@@ -22,7 +22,13 @@ class OrganizationRepository:
         return (await self.db.execute(stmt.limit(1))).first() is not None
 
     async def select_by_filter(self, filters: dict) -> list[Organization]:
-        stmt = self._filtered(select(Organization), filters).order_by(Organization.name.asc(), Organization.uid.asc())
+        stmt = self._filtered(select(Organization), filters)
+        # Dynamic sorting ('order_by' is whitelisted by the service)
+        order_column = getattr(Organization, filters.get("order_by", "name"), Organization.name)
+        if filters.get("order", "asc") == "desc":
+            stmt = stmt.order_by(desc(order_column), desc(Organization.uid))
+        else:
+            stmt = stmt.order_by(asc(order_column), asc(Organization.uid))
         if filters.get("limit", -1) != -1:
             stmt = stmt.offset(filters["offset"]).limit(filters["limit"])
         return list((await self.db.execute(stmt)).scalars().all())

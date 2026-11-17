@@ -9,7 +9,8 @@ _config = ConfigDict(from_attributes = True, alias_generator = to_camel, populat
 
 
 class OrganizationFilter(PaginationRequest):
-    pass
+    # "option" returns every organization (no paging), for dropdowns
+    view: str | None = "overview"
 
 
 class OrganizationRequest(BaseModel):

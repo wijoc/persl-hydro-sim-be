@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.message_i18n import message
@@ -17,6 +17,10 @@ from app.modules.users.user_service import UserService
 router = APIRouter(prefix = "/users", tags = ["Users"])
 
 
+# Superadmin only: act on another organization than the active one
+OrganizationScope = Annotated[uuid.UUID | None, Query(alias = "organizationUid")]
+
+
 def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> UserService:
     return UserService(db)
 
@@ -26,9 +30,9 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> UserService:
 async def list_users(
     auth: Annotated[AuthContext, Depends(require_permission(USER_READ))],
     service: Annotated[UserService, Depends(_get_service)],
-    filters: Annotated[UserFilter, Depends()],
+    query_params: Annotated[UserFilter, Depends()],
 ):
-    users, meta = await service.list_users(auth, filters)
+    users, meta = await service.list_users(auth, query_params)
     return ApiResponse(success = True, message = message("users.list_success"), data = users, meta = meta)
 
 
@@ -51,8 +55,9 @@ async def create_user(
     auth: Annotated[AuthContext, Depends(require_permission(USER_CREATE))],
     service: Annotated[UserService, Depends(_get_service)],
     data: UserCreateRequest,
+    organization_uid: OrganizationScope = None,
 ):
-    user = await service.create_user(auth, data)
+    user = await service.create_user(auth, data, organization_uid)
     return ApiResponse(status = status.HTTP_201_CREATED, success = True, message = message("users.created"), data = user)
 
 
@@ -62,8 +67,9 @@ async def change_user_role(
     service: Annotated[UserService, Depends(_get_service)],
     uid: uuid.UUID,
     data: UserRoleUpdateRequest,
+    organization_uid: OrganizationScope = None,
 ):
-    return ApiResponse(success = True, message = message("users.updated"), data = await service.change_role(auth, uid, data))
+    return ApiResponse(success = True, message = message("users.updated"), data = await service.change_role(auth, uid, data, organization_uid))
 
 
 @router.delete("/{uid}/membership", response_model = ApiResponse[None], responses = {status.HTTP_403_FORBIDDEN: {"model": ApiError}})
@@ -71,8 +77,9 @@ async def remove_user_from_organization(
     auth: Annotated[AuthContext, Depends(require_permission(USER_DELETE))],
     service: Annotated[UserService, Depends(_get_service)],
     uid: uuid.UUID,
+    organization_uid: OrganizationScope = None,
 ):
-    await service.remove_from_organization(auth, uid)
+    await service.remove_from_organization(auth, uid, organization_uid)
     return ApiResponse(success = True, message = message("users.removed"), data = None)
 
 

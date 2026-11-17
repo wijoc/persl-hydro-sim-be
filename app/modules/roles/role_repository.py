@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select, func, delete
+from sqlalchemy import select, func, delete, asc, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import DEFAULT_ROLE_PERMISSIONS, DEFAULT_ROLE_DESCRIPTIONS
@@ -43,13 +43,27 @@ class RoleRepository:
         stmt = select(Role).where(Role.uid == role_uid, Role.organization_uid == organization_uid)
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
-    async def select_by_organization(self, organization_uid: uuid.UUID) -> list[Role]:
-        stmt = (
-            select(Role)
-            .where(Role.organization_uid == organization_uid)
-            .order_by(Role.is_system.desc(), Role.name.asc())
-        )
+    async def select_by_filter(self, organization_uid: uuid.UUID, filters: dict) -> list[Role]:
+        stmt = self._filtered(select(Role), organization_uid, filters)
+        # Dynamic sorting ('order_by' is whitelisted by the service)
+        order_column = getattr(Role, filters.get("order_by", "name"), Role.name)
+        if filters.get("order", "asc") == "desc":
+            stmt = stmt.order_by(desc(order_column), desc(Role.uid))
+        else:
+            stmt = stmt.order_by(asc(order_column), asc(Role.uid))
+        if filters.get("limit", -1) != -1:
+            stmt = stmt.offset(filters["offset"]).limit(filters["limit"])
         return list((await self.db.execute(stmt)).scalars().all())
+
+    async def count_by_filter(self, organization_uid: uuid.UUID, filters: dict) -> int:
+        return (await self.db.execute(self._filtered(select(func.count(Role.id)), organization_uid, filters))).scalar_one()
+
+    @staticmethod
+    def _filtered(stmt, organization_uid: uuid.UUID, filters: dict):
+        stmt = stmt.where(Role.organization_uid == organization_uid)
+        if filters.get("search"):
+            stmt = stmt.where(Role.name.ilike(f"%{filters['search']}%"))
+        return stmt
 
     async def name_exists(self, organization_uid: uuid.UUID, name: str, exclude_uid: uuid.UUID | None = None) -> bool:
         stmt = select(Role.uid).where(Role.organization_uid == organization_uid, func.lower(Role.name) == name.lower())

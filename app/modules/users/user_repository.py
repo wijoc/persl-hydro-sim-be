@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select, func, or_, update, delete, null
+from sqlalchemy import select, func, or_, update, delete, null, asc, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.organization import Organization
@@ -83,7 +83,12 @@ class UserRepository:
 
     async def select_members(self, organization_uid: uuid.UUID | None, filters: dict) -> list[tuple[User, Role | None]]:
         stmt = self._search(self._members_stmt(organization_uid), filters.get("search"))
-        stmt = stmt.order_by(User.username.asc(), User.uid.asc())
+        # Dynamic sorting ('order_by' is whitelisted by the service)
+        order_column = getattr(User, filters.get("order_by", "username"), User.username)
+        if filters.get("order", "asc") == "desc":
+            stmt = stmt.order_by(desc(order_column), desc(User.uid))
+        else:
+            stmt = stmt.order_by(asc(order_column), asc(User.uid))
         if filters.get("limit", -1) != -1:
             stmt = stmt.offset(filters["offset"]).limit(filters["limit"])
         return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]

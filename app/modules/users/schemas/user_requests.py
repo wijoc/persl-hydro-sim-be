@@ -10,6 +10,10 @@ _config = ConfigDict(from_attributes = True, alias_generator = to_camel, populat
 
 class UserFilter(PaginationRequest):
     order_by: str = "username"
+    # Superadmin only: members of this organization instead of the active one
+    organization_uid: uuid.UUID | None = None
+    # Superadmin only: every account, whatever the active organization
+    all_accounts: bool = False
 
 
 class UserOrganizationAssignRequest(BaseModel):

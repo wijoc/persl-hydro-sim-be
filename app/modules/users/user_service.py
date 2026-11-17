@@ -45,25 +45,48 @@ class UserService:
     # --- organization members (active organization; superadmin in "all organizations" sees every account)
 
     @staticmethod
-    def _member_scope(auth: AuthContext) -> uuid.UUID | None:
+    def _member_scope(auth: AuthContext, organization_uid: uuid.UUID | None = None, all_accounts: bool = False) -> uuid.UUID | None:
         """Organization whose members are visible; None (every account) only for a superadmin."""
-        return None if auth.is_superadmin and auth.organization_uid is None else active_organization(auth)
+        if all_accounts:
+            if not auth.is_superadmin:
+                raise HTTPException(status_code = status.HTTP_403_FORBIDDEN, detail = message("general.forbidden"))
+            return None
+        if auth.is_superadmin and organization_uid is None and auth.organization_uid is None:
+            return None
+        return active_organization(auth, organization_uid)
 
-    async def list_users(self, auth: AuthContext, query: UserFilter) -> tuple[list[UserResponse], PaginationResponse]:
-        filters = {"search": query.search.strip() if query.search else None, "limit": query.limit, "offset": query.offset}
-        scope = self._member_scope(auth)
-        rows = await self.users.select_members(scope, filters)
-        total = await self.users.count_members(scope, filters)
-        page_size = query.limit if query.limit > 0 else max(total, 1)
-        meta = PaginationResponse(page = query.page, page_size = page_size, total_pages = max(math.ceil(total / page_size), 1), total_results = total)
+    async def list_users(self, auth: AuthContext, query_params: UserFilter) -> tuple[list[UserResponse], PaginationResponse]:
+        # Whitelist of allowed sortable columns to prevent unauthorized sorting / AttributeError
+        allowed_order_by = {"username", "email", "full_name", "created_at"}
+        allowed_order = {"asc", "desc"}
+
+        # Sanitize 'order_by' and 'order'
+        order_by = query_params.order_by if query_params.order_by in allowed_order_by else "username"
+        order = query_params.order.lower() if query_params.order.lower() in allowed_order else "asc"
+
+        # Construct a sanitized dictionary to decouple router schemas from repository
+        safe_filters = {
+            "limit": query_params.limit,
+            "offset": query_params.offset,
+            "order": order,
+            "order_by": order_by,
+            # Sanitize 'search' (trim whitespace and skip if empty string)
+            "search": query_params.search.strip() or None if query_params.search else None,
+        }
+
+        scope = self._member_scope(auth, query_params.organization_uid, query_params.all_accounts)
+        rows = await self.users.select_members(scope, safe_filters)
+        total = await self.users.count_members(scope, safe_filters)
+        page_size = query_params.limit if query_params.limit > 0 else max(total, 1)
+        meta = PaginationResponse(page = query_params.page, page_size = page_size, total_pages = max(math.ceil(total / page_size), 1), total_results = total)
         return [_to_response(user, role) for user, role in rows], meta
 
     async def show_user(self, auth: AuthContext, uid: uuid.UUID) -> UserResponse:
         user, role = await self._get_member(auth, uid)
         return _to_response(user, role)
 
-    async def create_user(self, auth: AuthContext, data: UserCreateRequest) -> UserResponse:
-        organization_uid = active_organization(auth)
+    async def create_user(self, auth: AuthContext, data: UserCreateRequest, organization_uid: uuid.UUID | None = None) -> UserResponse:
+        organization_uid = active_organization(auth, organization_uid)
         role = await self._assignable_role(auth, organization_uid, data.role_uid)
 
         taken = await self.users.select_taken_fields(data.username, data.email)
@@ -80,18 +103,20 @@ class UserService:
         await self.users.add_membership(user.uid, organization_uid, role.uid)
         return _to_response(user, role)
 
-    async def change_role(self, auth: AuthContext, uid: uuid.UUID, data: UserRoleUpdateRequest) -> UserResponse:
-        organization_uid = active_organization(auth)
-        user, current_role = await self._get_manageable_member(auth, uid)
+    async def change_role(
+        self, auth: AuthContext, uid: uuid.UUID, data: UserRoleUpdateRequest, organization_uid: uuid.UUID | None = None,
+    ) -> UserResponse:
+        organization_uid = active_organization(auth, organization_uid)
+        user, current_role = await self._get_manageable_member(auth, uid, organization_uid)
         role = await self._assignable_role(auth, organization_uid, data.role_uid)
 
         membership = await self.users.get_membership(user.uid, organization_uid)
         await self.users.set_membership_role(membership, role.uid)
         return _to_response(user, role)
 
-    async def remove_from_organization(self, auth: AuthContext, uid: uuid.UUID) -> None:
-        organization_uid = active_organization(auth)
-        user, _ = await self._get_manageable_member(auth, uid)
+    async def remove_from_organization(self, auth: AuthContext, uid: uuid.UUID, organization_uid: uuid.UUID | None = None) -> None:
+        organization_uid = active_organization(auth, organization_uid)
+        user, _ = await self._get_manageable_member(auth, uid, organization_uid)
         await self.users.delete_membership(await self.users.get_membership(user.uid, organization_uid))
 
     # --- superadmin: accounts across organizations
@@ -149,16 +174,16 @@ class UserService:
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("users.not_found"))
         return user
 
-    async def _get_member(self, auth: AuthContext, uid: uuid.UUID) -> tuple[User, Role | None]:
-        member = await self.users.get_member(self._member_scope(auth), uid)
+    async def _get_member(self, auth: AuthContext, uid: uuid.UUID, organization_uid: uuid.UUID | None = None) -> tuple[User, Role | None]:
+        member = await self.users.get_member(self._member_scope(auth, organization_uid), uid)
         if not member:
             # Users of other organizations are reported as missing
             raise HTTPException(status_code = status.HTTP_404_NOT_FOUND, detail = message("users.not_found"))
         return member
 
-    async def _get_manageable_member(self, auth: AuthContext, uid: uuid.UUID) -> tuple[User, Role]:
-        """A member whose role / membership the current user may change."""
-        user, role = await self._get_member(auth, uid)
+    async def _get_manageable_member(self, auth: AuthContext, uid: uuid.UUID, organization_uid: uuid.UUID) -> tuple[User, Role]:
+        """A member of `organization_uid` whose role / membership the current user may change."""
+        user, role = await self._get_member(auth, uid, organization_uid)
         if user.uid == auth.user.uid:
             raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("users.cannot_change_self"))
         if not auth.is_superadmin:
