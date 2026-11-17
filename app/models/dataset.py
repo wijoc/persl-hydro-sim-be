@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Integer, DateTime, func, ForeignKey, Index, String
+from sqlalchemy import Integer, DateTime, func, ForeignKey, ForeignKeyConstraint, Index, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -9,9 +9,14 @@ from app.db.base import Base
 
 class Dataset(Base):
     __tablename__ = "datasets"
+    __table_args__ = (
+        # Basin must belong to the dataset's organization
+        ForeignKeyConstraint(["basin_uid", "organization_uid"], ["basins.uid", "basins.organization_uid"], name = "fk_datasets_basin_same_org"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
+    organization_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.uid", ondelete="RESTRICT"), index=True, nullable=False)
     # project_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.uid", ondelete="CASCADE"), index=True, nullable=False)
     basin_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("basins.uid", ondelete="CASCADE"), index=True, nullable=False)
 

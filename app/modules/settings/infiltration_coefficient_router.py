@@ -1,6 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
+from app.dependencies.auth import require_auth, require_permission
+from app.core.permissions import MASTER_DATA_EDIT
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -20,7 +22,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> InfiltrationCo
     return InfiltrationCoefficientService(repository = InfiltrationCoefficientRepository(db))
 
 
-@router.get("", response_model = ApiResponse[list[InfiltrationCoefficientResponse]])
+@router.get("", response_model = ApiResponse[list[InfiltrationCoefficientResponse]], dependencies = [Depends(require_auth)])
 async def list_infiltration_coefficients(
     service: Annotated[InfiltrationCoefficientService, Depends(_get_service)],
 ):
@@ -42,7 +44,8 @@ async def list_infiltration_coefficients(
             "model": ApiError,
             "description": "Validation error — unknown soil type / land usage, duplicate pair, or coefficient out of range. Nothing is saved.",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def sync_infiltration_coefficients(
     service: Annotated[InfiltrationCoefficientService, Depends(_get_service)],

@@ -2,6 +2,8 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, status
+from app.dependencies.auth import require_permission
+from app.core.permissions import REPORT_CREATE, REPORT_DELETE, REPORT_READ
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +31,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> ReportService:
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Project not found"},
         status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Missing or invalid projectId"},
     },
+    dependencies = [Depends(require_permission(REPORT_READ))],
 )
 async def list_reports(
     service: Annotated[ReportService, Depends(_get_service)],
@@ -62,6 +65,7 @@ async def list_reports(
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Project not found, or a simulation section was selected and the project has no completed baseline simulation"},
         status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Unknown section or format, no section, or a missing / invalid mapImage"},
     },
+    dependencies = [Depends(require_permission(REPORT_CREATE))],
 )
 async def create_report(
     service: Annotated[ReportService, Depends(_get_service)],
@@ -94,6 +98,7 @@ async def create_report(
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Report not found or deleted"},
         status.HTTP_410_GONE: {"model": ApiError, "description": "Report expired, generate it again"},
     },
+    dependencies = [Depends(require_permission(REPORT_READ))],
 )
 async def download_report(
     service: Annotated[ReportService, Depends(_get_service)],
@@ -112,6 +117,7 @@ async def download_report(
     responses = {
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Report not found or already deleted"},
     },
+    dependencies = [Depends(require_permission(REPORT_DELETE))],
 )
 async def delete_report(
     service: Annotated[ReportService, Depends(_get_service)],

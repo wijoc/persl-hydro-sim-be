@@ -1,0 +1,65 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.message_i18n import message
+from app.core.schemas.api_response import ApiError, ApiResponse
+from app.dependencies.auth import CurrentAuth, get_session
+from app.modules.auth.auth_service import AuthService
+from app.modules.auth.schemas import LoginRequest, RefreshRequest, UpdateMeRequest, SessionResponse, SwitchOrganizationRequest, TokenResponse
+
+router = APIRouter(prefix = "/auth", tags = ["Auth"])
+
+
+def _get_service(db: Annotated[AsyncSession, Depends(get_session)]) -> AuthService:
+    return AuthService(db)
+
+
+@router.post(
+    "/login",
+    response_model = ApiResponse[TokenResponse],
+    responses = {status.HTTP_401_UNAUTHORIZED: {"model": ApiError, "description": "Wrong login or password"}},
+)
+async def login(service: Annotated[AuthService, Depends(_get_service)], data: LoginRequest):
+    return ApiResponse(success = True, message = message("auth.login_success"), data = await service.login(data))
+
+
+@router.post(
+    "/refresh",
+    response_model = ApiResponse[TokenResponse],
+    responses = {status.HTTP_401_UNAUTHORIZED: {"model": ApiError, "description": "Refresh token invalid, expired or reused: log in again"}},
+)
+async def refresh(service: Annotated[AuthService, Depends(_get_service)], data: RefreshRequest):
+    # No access token needed: this is how an expired one (code 4013) is replaced
+    return ApiResponse(success = True, message = message("auth.refresh_success"), data = await service.refresh(data))
+
+
+@router.post(
+    "/logout",
+    response_model = ApiResponse[None],
+    responses = {status.HTTP_401_UNAUTHORIZED: {"model": ApiError, "description": "Refresh token invalid"}},
+)
+async def logout(service: Annotated[AuthService, Depends(_get_service)], data: RefreshRequest):
+    await service.logout(data)
+    return ApiResponse(success = True, message = message("auth.logout_success"), data = None)
+
+
+@router.post(
+    "/switch-organization",
+    response_model = ApiResponse[TokenResponse],
+    responses = {status.HTTP_403_FORBIDDEN: {"model": ApiError, "description": "Not a member of the organization"}},
+)
+async def switch_organization(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)], data: SwitchOrganizationRequest):
+    # Returns a new pair in the same session; the previous access token stays valid until it expires
+    return ApiResponse(success = True, message = message("auth.switch_success"), data = await service.switch_organization(auth, data))
+
+
+@router.get("/me", response_model = ApiResponse[SessionResponse])
+async def get_me(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)]):
+    return ApiResponse(success = True, message = message("general.success"), data = await service.session(auth))
+
+
+@router.patch("/me", response_model = ApiResponse[SessionResponse])
+async def update_me(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)], data: UpdateMeRequest):
+    return ApiResponse(success = True, message = message("auth.profile_updated"), data = await service.update_me(auth, data))

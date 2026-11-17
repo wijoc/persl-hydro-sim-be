@@ -1,9 +1,10 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, status, Depends
+from app.dependencies.auth import require_superadmin
 from app.core.schemas import ApiResponse
 from app.core.message_i18n import message
 from app.core.scheduler import scheduler
 
-router = APIRouter(prefix="/system", tags=["System"])
+router = APIRouter(prefix="/system", tags=["System"], dependencies = [Depends(require_superadmin)])
 
 @router.get(
     "/jobs",

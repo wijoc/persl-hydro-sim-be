@@ -2,6 +2,7 @@ from typing import Annotated
 import uuid
 
 from fastapi import APIRouter, Depends, Query, status
+from app.dependencies.auth import require_superadmin
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.schemas.api_response import ApiResponse, ApiError, ApiNotFound
@@ -13,7 +14,7 @@ from app.modules.jobs.service import JobService
 from app.modules.projects.project_repository import ProjectRepository
 from app.modules.simulations.simulation_repository import SimulationRepository
 
-router = APIRouter(prefix = "/jobs", tags = ["Jobs"])
+router = APIRouter(prefix = "/jobs", tags = ["Jobs"], dependencies = [Depends(require_superadmin)])
 
 
 def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> JobService:

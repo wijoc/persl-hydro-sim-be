@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import String, Integer, Text, Numeric, DateTime, func, ForeignKey
+from sqlalchemy import String, Integer, Text, Numeric, DateTime, func, ForeignKey, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,9 +11,14 @@ from app.db.base import Base
 
 class Basin(Base):
     __tablename__ = "basins"
+    __table_args__ = (
+        # Target of same-organization composite FKs from datasets and projects
+        UniqueConstraint("uid", "organization_uid", name = "uq_basins_uid_organization"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
+    organization_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.uid", ondelete="RESTRICT"), index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     country: Mapped[str] = mapped_column(String(50), nullable=False) # Country ISO Code

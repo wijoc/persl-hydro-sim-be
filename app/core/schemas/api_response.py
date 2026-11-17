@@ -38,6 +38,8 @@ class ApiError(BaseModel):
     success: bool = False
     message: str
     errors: dict[str, list[str] | int] | None = None
+    # Machine-readable reason, e.g. 4013 = access token expired (app.core.security.TokenError)
+    code: int | None = None
 
 class ApiNotFound(BaseModel): 
     model_config = ConfigDict(

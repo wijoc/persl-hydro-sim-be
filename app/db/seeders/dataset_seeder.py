@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from sqlalchemy import select
 
-from app.db.database import async_session
+from app.db.seeders.access_seeder import default_organization_session
 from app.models.basin import Basin
 from app.models.dataset import Dataset
 from app.modules.datasets.schemas.dataset_data import ETSource
@@ -57,7 +57,7 @@ def _get_basin_uid_for_year(year: int, basin_uids: list[uuid.UUID]) -> uuid.UUID
 
 async def seed_datasets() -> None:
     # Insert or update sample datasets across 2-3 basins.
-    async with async_session() as session:
+    async with default_organization_session() as session:
         basins = (await session.scalars(select(Basin).order_by(Basin.id))).all()
 
         if not basins:

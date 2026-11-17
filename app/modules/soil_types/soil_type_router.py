@@ -2,6 +2,8 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status, Request
+from app.dependencies.auth import require_auth, require_permission
+from app.core.permissions import MASTER_DATA_EDIT
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -21,7 +23,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> SoilTypeServic
     return SoilTypeService(repository = SoilTypeRepository(db))
 
 
-@router.get("/", response_model = ApiResponse[list[SoilTypeResponse] | list[SoilTypeOptionResponse]])
+@router.get("/", response_model = ApiResponse[list[SoilTypeResponse] | list[SoilTypeOptionResponse]], dependencies = [Depends(require_auth)])
 async def list_soil_types(
     request: Request,
     service: Annotated[SoilTypeService, Depends(_get_service)],
@@ -47,6 +49,7 @@ async def list_soil_types(
             "description": "Validation error — one or more fields failed validation.",
         }
     },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def create_soil_type(
     service: Annotated[SoilTypeService, Depends(_get_service)],
@@ -74,7 +77,8 @@ async def create_soil_type(
             "model": ApiNotFound,
             "description": "Soil type not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def update_soil_type(
     service: Annotated[SoilTypeService, Depends(_get_service)],
@@ -103,7 +107,8 @@ async def update_soil_type(
             "model": ApiError,
             "description": "Soil type is still used by a basin",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def delete_soil_type(
     service: Annotated[SoilTypeService, Depends(_get_service)],

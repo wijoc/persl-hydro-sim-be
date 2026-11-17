@@ -1,6 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
+from app.dependencies.auth import require_auth, require_permission
+from app.core.permissions import MASTER_DATA_EDIT
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -19,7 +21,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> SettingService
     return SettingService(repository = SettingRepository(db))
 
 
-@router.get("/", response_model = ApiResponse[list[SettingResponse]])
+@router.get("/", response_model = ApiResponse[list[SettingResponse]], dependencies = [Depends(require_auth)])
 async def list_settings(
     service: Annotated[SettingService, Depends(_get_service)],
     filters: Annotated[SettingFilter, Depends()]
@@ -43,7 +45,8 @@ async def list_settings(
             "model": ApiNotFound,
             "description": "Setting not found",
         }
-    }
+    },
+    dependencies = [Depends(require_auth)],
 )
 async def get_setting_detail(
     service: Annotated[SettingService, Depends(_get_service)],
@@ -67,7 +70,8 @@ async def get_setting_detail(
             "model": ApiError,
             "description": "Validation error — unknown / duplicate key, key outside group, or value out of range. Nothing is saved.",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def update_settings(
     service: Annotated[SettingService, Depends(_get_service)],

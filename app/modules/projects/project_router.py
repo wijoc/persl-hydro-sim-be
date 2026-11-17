@@ -2,6 +2,8 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, status, Request, BackgroundTasks
+from app.dependencies.auth import require_permission
+from app.core.permissions import PROJECT_CREATE, PROJECT_DELETE, PROJECT_EDIT, PROJECT_READ, SIMULATION_RUN
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -72,7 +74,8 @@ def _get_simulation_service(db: Annotated[AsyncSession, Depends(get_db)]):
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
         },
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def list_projects(
     request: Request,
@@ -113,7 +116,8 @@ async def list_projects(
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
         },
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_CREATE))],
 )
 async def create_project(
     service: Annotated[ProjectService, Depends(_get_service)],
@@ -135,7 +139,8 @@ async def create_project(
     summary = "Get Project Filter Options",
     responses = {
         200: {"description": "Project filter options retrieved successfully"}
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_project_filter_options(
     request_query: Annotated[ProjectFilterOptionsRequest, Depends()]
@@ -176,6 +181,7 @@ async def get_project_filter_options(
     "/summary",
     response_model = ApiResponse[ProjectSummaryResponse],
     status_code = status.HTTP_200_OK,
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_project_summary(
     service: Annotated[ProjectService, Depends(_get_service)],
@@ -203,7 +209,8 @@ async def get_project_summary(
             "model": ApiNotFound,
             "description": "Project not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_project_detail(
     service: Annotated[ProjectService, Depends(_get_service)],
@@ -233,7 +240,8 @@ async def get_project_detail(
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Project, basin, parent project or dataset not found"},
         status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Project is ready, running, completed or archived"},
         status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Unknown field or invalid value"},
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_EDIT))],
 )
 async def update_project(
     service: Annotated[ProjectService, Depends(_get_service)],
@@ -258,7 +266,8 @@ async def update_project(
     responses = {
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Project not found"},
         status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Project or one of its scenarios is running"},
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_DELETE))],
 )
 async def delete_project(
     service: Annotated[ProjectService, Depends(_get_service)],
@@ -286,7 +295,8 @@ async def delete_project(
             "model": ApiNotFound,
             "description": "Project not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_project_detail_structured(
     service: Annotated[ProjectService, Depends(_get_service)],
@@ -310,7 +320,8 @@ async def get_project_detail_structured(
             "model": ApiNotFound,
             "description": "Project not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_project_detail_metrics(service: Annotated[ProjectService, Depends(_get_service)], uid: uuid.UUID):
     project = await service.show_metric_project(uid)
@@ -332,7 +343,8 @@ async def get_project_detail_metrics(service: Annotated[ProjectService, Depends(
             "model": ApiNotFound,
             "description": "Project not found or project has no completed baseline simulation",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_project_discharges(
     service: Annotated[Any, Depends(_get_simulation_service)],
@@ -361,6 +373,7 @@ async def get_project_discharges(
             "description": "Project not found",
         },
     },
+    dependencies = [Depends(require_permission(SIMULATION_RUN))],
 )
 async def simulate_project(
     service: Annotated[Any, Depends(_get_simulation_service)],
@@ -393,7 +406,8 @@ async def simulate_project(
             "model": ApiError,
             "description": "Validation error — one or more fields failed validation.",
         },
-    }
+    },
+    dependencies = [Depends(require_permission(SIMULATION_RUN))],
 )
 async def create_calibration(
     service: Annotated[CalibrationService, Depends(_get_calibration_service)],
@@ -422,7 +436,8 @@ async def create_calibration(
             "model": ApiNotFound,
             "description": "Project not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def list_calibration(
     service: Annotated[CalibrationService, Depends(_get_calibration_service)],
@@ -453,6 +468,7 @@ async def list_calibration(
             "description": "Calibration not found",
         },
     },
+    dependencies = [Depends(require_permission(SIMULATION_RUN))],
 )
 async def simulate_calibration(
     service: Annotated[Any, Depends(_get_simulation_service)],
@@ -483,7 +499,8 @@ async def simulate_calibration(
             "model": ApiNotFound,
             "description": "Project not found, calibration not found in project, or calibration has no completed simulation",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_calibration_discharges(
     service: Annotated[Any, Depends(_get_simulation_service)],

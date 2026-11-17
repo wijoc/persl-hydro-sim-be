@@ -2,6 +2,8 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status, BackgroundTasks
+from app.dependencies.auth import require_permission
+from app.core.permissions import PROJECT_READ, SIMULATION_RUN
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.message_i18n import message
@@ -48,6 +50,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> SimulationServ
             "description": "Project not found",
         },
     },
+    dependencies = [Depends(require_permission(SIMULATION_RUN))],
 )
 async def simulate_project_on_demand(
     service: Annotated[SimulationService, Depends(_get_service)],
@@ -77,6 +80,7 @@ async def simulate_project_on_demand(
             "description": "Project not found",
         },
     },
+    dependencies = [Depends(require_permission(SIMULATION_RUN))],
 )
 async def simulate_project_by_project_uid(
     service: Annotated[SimulationService, Depends(_get_service)],
@@ -110,6 +114,7 @@ async def simulate_project_by_project_uid(
             "description": "Required parameter for the comparison method is missing",
         },
     },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_simulation_comparison(
     service: Annotated[SimulationService, Depends(_get_service)],
@@ -134,6 +139,7 @@ async def get_simulation_comparison(
             "description": "Simulation not found",
         },
     },
+    dependencies = [Depends(require_permission(PROJECT_READ))],
 )
 async def get_simulation_discharges(
     service: Annotated[SimulationService, Depends(_get_service)],

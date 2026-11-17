@@ -2,6 +2,8 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status, Request
+from app.dependencies.auth import require_auth, require_permission
+from app.core.permissions import MASTER_DATA_EDIT
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -21,7 +23,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> LandUsageServi
     return LandUsageService(repository = LandUsageRepository(db))
 
 
-@router.get("/", response_model = ApiResponse[list[LandUsageResponse] | list[LandUsageOptionResponse]])
+@router.get("/", response_model = ApiResponse[list[LandUsageResponse] | list[LandUsageOptionResponse]], dependencies = [Depends(require_auth)])
 async def list_land_usages(
     request: Request,
     service: Annotated[LandUsageService, Depends(_get_service)],
@@ -47,6 +49,7 @@ async def list_land_usages(
             "description": "Validation error — one or more fields failed validation.",
         }
     },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def create_land_usage(
     service: Annotated[LandUsageService, Depends(_get_service)],
@@ -74,7 +77,8 @@ async def create_land_usage(
             "model": ApiNotFound,
             "description": "Land usage not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def update_land_usage(
     service: Annotated[LandUsageService, Depends(_get_service)],
@@ -103,7 +107,8 @@ async def update_land_usage(
             "model": ApiError,
             "description": "Land usage is still used by a basin",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(MASTER_DATA_EDIT))],
 )
 async def delete_land_usage(
     service: Annotated[LandUsageService, Depends(_get_service)],

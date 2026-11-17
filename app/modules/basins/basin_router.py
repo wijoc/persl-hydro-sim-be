@@ -2,6 +2,8 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status, Request
+from app.dependencies.auth import require_permission
+from app.core.permissions import BASIN_CREATE, BASIN_DELETE, BASIN_EDIT, BASIN_READ
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -25,7 +27,7 @@ def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> BasinService:
     return BasinService(repository = BasinRepository(db))
 
 
-@router.get("/", response_model = ApiResponse[list[BasinResponse] | list[BasinOptionMapResponse] | list[BasinOptionResponse]])
+@router.get("/", response_model = ApiResponse[list[BasinResponse] | list[BasinOptionMapResponse] | list[BasinOptionResponse]], dependencies = [Depends(require_permission(BASIN_READ))])
 async def list_basins(
     request: Request,
     service: Annotated[BasinService, Depends(_get_service)],
@@ -53,6 +55,7 @@ async def list_basins(
     "/summary",
     response_model = ApiResponse[BasinSummaryResponse],
     status_code = status.HTTP_200_OK,
+    dependencies = [Depends(require_permission(BASIN_READ))],
 )
 async def get_basin_summary(
     service: Annotated[BasinService, Depends(_get_service)],
@@ -79,7 +82,8 @@ async def get_basin_summary(
             "model": ApiNotFound,
             "description": "Basin not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(BASIN_READ))],
 )
 async def get_basin_detail(
     service: Annotated[BasinService, Depends(_get_service)],
@@ -106,6 +110,7 @@ async def get_basin_detail(
             "description": "Validation error — one or more fields failed validation.",
         }
     },
+    dependencies = [Depends(require_permission(BASIN_CREATE))],
 )
 async def create_basin(
     service: Annotated[BasinService, Depends(_get_service)],
@@ -133,7 +138,8 @@ async def create_basin(
             "model": ApiNotFound,
             "description": "Basin not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(BASIN_EDIT))],
 )
 async def update_basin(
     service: Annotated[BasinService, Depends(_get_service)],
@@ -158,7 +164,8 @@ async def update_basin(
             "model": ApiNotFound,
             "description": "Basin not found",
         }
-    }
+    },
+    dependencies = [Depends(require_permission(BASIN_DELETE))],
 )
 async def delete_basin(
     service: Annotated[BasinService, Depends(_get_service)],

@@ -7,7 +7,7 @@ import uuid
 
 from sqlalchemy import select
 
-from app.db.database import async_session
+from app.db.seeders.access_seeder import default_organization_session
 from app.db.seeders.dataset_seeder import SAMPLE_DATASET_PREFIX, COMBINED_DATASETS
 from app.models.dataset import Dataset
 from app.models.dataset_time_series import DatasetTimeSeries
@@ -43,7 +43,7 @@ def _load_fixture_rows(years: list[int]) -> list[tuple[int, list]] | None:
 
 async def seed_dataset_timeseries() -> None:
     """Insert timeseries data from JSON fixtures for datasets if empty."""
-    async with async_session() as session:
+    async with default_organization_session() as session:
         datasets = (await session.scalars(select(Dataset))).all()
         if not datasets:
             print("Error: No datasets found. Please run dataset_seeder.py first.")

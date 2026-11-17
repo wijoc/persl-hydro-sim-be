@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Integer, BigInteger, JSON, DateTime, String, func, ForeignKey
+from sqlalchemy import Integer, BigInteger, JSON, DateTime, String, func, ForeignKey, ForeignKeyConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -10,9 +10,14 @@ from app.db.base import Base
 class Report(Base):
     """A generated report file, kept on disk until expires_at (see docs/report_generation.md)."""
     __tablename__ = "reports"
+    __table_args__ = (
+        # Project must belong to the report's organization
+        ForeignKeyConstraint(["project_uid", "organization_uid"], ["projects.uid", "projects.organization_uid"], name = "fk_reports_project_same_org"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
+    organization_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.uid", ondelete="RESTRICT"), index=True, nullable=False)
     project_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.uid", ondelete="CASCADE"), index=True, nullable=False)
 
     # Baseline simulation the discharge sections were read from, null when no such section was selected

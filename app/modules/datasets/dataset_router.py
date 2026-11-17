@@ -2,6 +2,8 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status, Request, UploadFile, File, BackgroundTasks
+from app.dependencies.auth import require_permission
+from app.core.permissions import DATASET_CREATE, DATASET_DELETE, DATASET_EDIT, DATASET_READ
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.database import get_db
@@ -39,6 +41,7 @@ def _get_timeseries_service(db: Annotated[AsyncSession, Depends(get_db)]) -> Dat
     "/",
     response_model = ApiResponse[list[DatasetResponse]],
     status_code = status.HTTP_200_OK,
+    dependencies = [Depends(require_permission(DATASET_READ))],
 )
 async def get_all_dataset(
     request: Request,
@@ -59,6 +62,7 @@ async def get_all_dataset(
     "/summary",
     response_model = ApiResponse[DatasetSummaryResponse],
     status_code = status.HTTP_200_OK,
+    dependencies = [Depends(require_permission(DATASET_READ))],
 )
 async def get_dataset_summary(
     service: Annotated[DatasetService, Depends(_get_service)],
@@ -81,7 +85,8 @@ async def get_dataset_summary(
             "model": ApiNotFound,
             "description": "Dataset not found"
         }
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_READ))],
 )
 async def get_dataset_detail(
     service: Annotated[DatasetService, Depends(_get_service)],
@@ -96,7 +101,7 @@ async def get_dataset_detail(
     )
 
 
-@router.post("/", response_model = ApiResponse[DatasetCreateResponse], status_code = status.HTTP_201_CREATED)
+@router.post("/", response_model = ApiResponse[DatasetCreateResponse], status_code = status.HTTP_201_CREATED, dependencies = [Depends(require_permission(DATASET_CREATE))])
 async def create_dataset(
     service: Annotated[DatasetService, Depends(_get_service)],
     data: Annotated[DatasetCreateRequest, File()],  # multipart form: fields + optional file
@@ -127,7 +132,8 @@ async def create_dataset(
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Dataset not found"},
         status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Dataset is queued for, running or finished normalization"},
         status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Unknown field, invalid value, basin not found or date range outside 1 to 10 whole years"},
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_EDIT))],
 )
 async def update_dataset(
     service: Annotated[DatasetService, Depends(_get_service)],
@@ -158,7 +164,8 @@ async def update_dataset(
             "model": ApiNotFound,
             "description": "Dataset not found"
         }
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_CREATE))],
 )
 async def duplicate_dataset(
     service: Annotated[DatasetService, Depends(_get_service)],
@@ -190,7 +197,8 @@ async def duplicate_dataset(
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Dataset not found"},
         status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Dataset is queued for, running or finished normalization"},
         status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Missing or invalid periods; status set to invalid"},
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_EDIT))],
 )
 async def validate_dataset(
     service: Annotated[DatasetTimeseriesService, Depends(_get_timeseries_service)],
@@ -216,7 +224,8 @@ async def validate_dataset(
     responses = {
         status.HTTP_404_NOT_FOUND: {"model": ApiNotFound, "description": "Dataset not found"},
         status.HTTP_409_CONFLICT: {"model": ApiError, "description": "Dataset is queued for or running normalization, or is used by a project"},
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_DELETE))],
 )
 async def delete_dataset(
     service: Annotated[DatasetService, Depends(_get_service)],
@@ -246,7 +255,8 @@ async def delete_dataset(
             "model": ApiError,
             "description": "Dataset is queued for, running or finished normalization"
         }
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_EDIT))],
 )
 async def upload_dataset_timeseries(
     service: Annotated[DatasetTimeseriesService, Depends(_get_timeseries_service)],
@@ -277,7 +287,8 @@ async def upload_dataset_timeseries(
             "model": ApiError,
             "description": "Dataset is queued for, running or finished normalization"
         }
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_EDIT))],
 )
 async def input_dataset_timeseries(
     service: Annotated[DatasetTimeseriesService, Depends(_get_timeseries_service)],
@@ -311,7 +322,8 @@ async def input_dataset_timeseries(
             "model": ApiError,
             "description": "Dataset is queued for, running or finished normalization"
         }
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_EDIT))],
 )
 async def delete_dataset_timeseries(
     service: Annotated[DatasetTimeseriesService, Depends(_get_timeseries_service)],
@@ -340,7 +352,8 @@ async def delete_dataset_timeseries(
             "model": ApiError,
             "description": "Dataset is in automatic mode (the scheduler normalizes it) or is not valid"
         }
-    }
+    },
+    dependencies = [Depends(require_permission(DATASET_EDIT))],
 )
 async def normalize_dataset(
     service: Annotated[DatasetService, Depends(_get_service)],

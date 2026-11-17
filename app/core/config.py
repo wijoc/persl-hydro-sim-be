@@ -4,7 +4,7 @@ class Settings(BaseSettings):
     APP_ENV: str = "dev"
     APP_LOCALE: str = "en"
     DEBUG_MODE: bool = True
-    
+
     # CORS Settings - comma separated string
     BACKEND_CORS_ORIGINS: str | None = None
 
@@ -16,6 +16,19 @@ class Settings(BaseSettings):
     # Generated report files, relative to the working directory (/app in docker) or absolute.
     # Must be a persistent volume in production, see docs/report_generation.md
     REPORT_STORAGE_DIR: str = "storage/reports"
+
+    # Auth. No default on purpose: the app refuses to start without a signing key.
+    # Generate one with: python -c "import secrets; print(secrets.token_urlsafe(64))"
+    JWT_SECRET_KEY: str
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    # Renewed on every refresh, so this is how long a user may stay inactive before logging in again
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 3
+
+    # Seeders. Read here (from .env) instead of os.getenv, so a value added to .env works without recreating the container
+    SEED_SUPERADMIN_USERNAME: str = "superadmin"
+    SEED_SUPERADMIN_EMAIL: str = "superadmin@example.com"
+    SEED_SUPERADMIN_PASSWORD: str | None = None # generated and printed once when empty
+    SEED_USER_PASSWORD: str = "password123" # development accounts of user_seeder
 
     @property
     def cors_origins(self) -> list[str]:

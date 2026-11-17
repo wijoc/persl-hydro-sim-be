@@ -51,3 +51,5 @@ sqlalchemy
 openpyxl
 apscheduler
 numpy
+bcrypt==5.0.0
+PyJWT==2.10.1

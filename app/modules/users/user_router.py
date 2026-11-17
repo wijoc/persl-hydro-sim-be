@@ -4,53 +4,104 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.message_i18n import message
+from app.core.permissions import USER_CREATE, USER_DELETE, USER_EDIT, USER_READ
+from app.core.schemas.api_response import ApiError, ApiNotFound, ApiResponse
+from app.dependencies.auth import AuthContext, require_permission, require_superadmin
 from app.dependencies.database import get_db
-from app.modules.users.repository import UserRepository
-from app.modules.users.schemas import UserCreate, UserUpdate, UserResponse
-from app.modules.users.service import UserService
+from app.modules.users.schemas import (
+    UserCreateRequest, UserFilter, UserOrganizationAssignRequest, UserProfileUpdateRequest, UserResponse, UserRoleUpdateRequest,
+)
+from app.modules.users.user_service import UserService
 
-router = APIRouter(prefix="/users", tags=["Users"])
+router = APIRouter(prefix = "/users", tags = ["Users"])
 
 
 def _get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> UserService:
-    return UserService(repository=UserRepository(db))
+    return UserService(db)
 
 
-@router.get("/", response_model=list[UserResponse])
+# Organization's member ornly
+@router.get("/", response_model = ApiResponse[list[UserResponse]])
 async def list_users(
+    auth: Annotated[AuthContext, Depends(require_permission(USER_READ))],
     service: Annotated[UserService, Depends(_get_service)],
+    filters: Annotated[UserFilter, Depends()],
 ):
-    return await service.get_all_users()
+    users, meta = await service.list_users(auth, filters)
+    return ApiResponse(success = True, message = message("users.list_success"), data = users, meta = meta)
 
 
-# @router.get("/{user_id}", response_model=UserResponse)
-# async def get_user(
-#     user_id: uuid.UUID,
-#     service: Annotated[UserService, Depends(_get_service)],
-# ):
-#     return await service.get_user_by_id(user_id)
+@router.get("/{uid}", response_model = ApiResponse[UserResponse], responses = {status.HTTP_404_NOT_FOUND: {"model": ApiNotFound}})
+async def get_user(
+    auth: Annotated[AuthContext, Depends(require_permission(USER_READ))],
+    service: Annotated[UserService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    return ApiResponse(success = True, message = message("general.success"), data = await service.show_user(auth, uid))
 
 
-# @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-# async def create_user(
-#     payload: UserCreate,
-#     service: Annotated[UserService, Depends(_get_service)],
-# ):
-#     return await service.create_user(payload)
+@router.post(
+    "/",
+    response_model = ApiResponse[UserResponse],
+    status_code = status.HTTP_201_CREATED,
+    responses = {status.HTTP_403_FORBIDDEN: {"model": ApiError}, status.HTTP_409_CONFLICT: {"model": ApiError}},
+)
+async def create_user(
+    auth: Annotated[AuthContext, Depends(require_permission(USER_CREATE))],
+    service: Annotated[UserService, Depends(_get_service)],
+    data: UserCreateRequest,
+):
+    user = await service.create_user(auth, data)
+    return ApiResponse(status = status.HTTP_201_CREATED, success = True, message = message("users.created"), data = user)
 
 
-# @router.patch("/{user_id}", response_model=UserResponse)
-# async def update_user(
-#     user_id: uuid.UUID,
-#     payload: UserUpdate,
-#     service: Annotated[UserService, Depends(_get_service)],
-# ):
-#     return await service.update_user(user_id, payload)
+@router.patch("/{uid}/role", response_model = ApiResponse[UserResponse], responses = {status.HTTP_403_FORBIDDEN: {"model": ApiError}})
+async def change_user_role(
+    auth: Annotated[AuthContext, Depends(require_permission(USER_EDIT))],
+    service: Annotated[UserService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: UserRoleUpdateRequest,
+):
+    return ApiResponse(success = True, message = message("users.updated"), data = await service.change_role(auth, uid, data))
 
 
-# @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-# async def delete_user(
-#     user_id: uuid.UUID,
-#     service: Annotated[UserService, Depends(_get_service)],
-# ):
-#     await service.delete_user(user_id)
+@router.delete("/{uid}/membership", response_model = ApiResponse[None], responses = {status.HTTP_403_FORBIDDEN: {"model": ApiError}})
+async def remove_user_from_organization(
+    auth: Annotated[AuthContext, Depends(require_permission(USER_DELETE))],
+    service: Annotated[UserService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    await service.remove_from_organization(auth, uid)
+    return ApiResponse(success = True, message = message("users.removed"), data = None)
+
+
+# Superadmin only routes
+@router.patch("/{uid}", response_model = ApiResponse[UserResponse], responses = {status.HTTP_409_CONFLICT: {"model": ApiError}})
+async def update_user_profile(
+    auth: Annotated[AuthContext, Depends(require_superadmin)],
+    service: Annotated[UserService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: UserProfileUpdateRequest,
+):
+    return ApiResponse(success = True, message = message("users.updated"), data = await service.update_profile(auth, uid, data))
+
+
+@router.delete("/{uid}", response_model = ApiResponse[None], responses = {status.HTTP_404_NOT_FOUND: {"model": ApiNotFound}})
+async def delete_user_account(
+    auth: Annotated[AuthContext, Depends(require_superadmin)],
+    service: Annotated[UserService, Depends(_get_service)],
+    uid: uuid.UUID,
+):
+    await service.delete_account(auth, uid)
+    return ApiResponse(success = True, message = message("users.deleted"), data = None)
+
+
+@router.post("/{uid}/organizations", response_model = ApiResponse[UserResponse], responses = {status.HTTP_404_NOT_FOUND: {"model": ApiNotFound}})
+async def assign_user_organization(
+    auth: Annotated[AuthContext, Depends(require_superadmin)],
+    service: Annotated[UserService, Depends(_get_service)],
+    uid: uuid.UUID,
+    data: UserOrganizationAssignRequest,
+):
+    return ApiResponse(success = True, message = message("users.assigned"), data = await service.assign_organization(auth, uid, data))

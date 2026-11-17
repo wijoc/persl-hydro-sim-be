@@ -6,6 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.modules.auth.auth_router import router as auth_router
+from app.modules.organizations.organization_router import router as organization_router
+from app.modules.roles.role_router import router as role_router
 from app.modules.users.user_router import router as user_router
 from app.modules.basins.basin_router import router as basin_router
 from app.modules.projects.project_router import router as project_router
@@ -92,6 +95,9 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Register Routes
 api_router = APIRouter(prefix = "/api/v1")
+api_router.include_router(auth_router)
+api_router.include_router(organization_router)
+api_router.include_router(role_router)
 api_router.include_router(user_router)
 api_router.include_router(basin_router)
 api_router.include_router(project_router)

@@ -3,7 +3,7 @@ import sys
 import uuid
 from sqlalchemy import select, func, delete
 
-from app.db.database import async_session
+from app.db.seeders.access_seeder import default_organization_session
 from app.models.project import Project
 from app.models.basin import Basin
 from app.models.user import User
@@ -237,7 +237,7 @@ def _create_basin_parameter(
 
 async def seed_projects(force: bool = False) -> None:
     # Insert sample projects across basins with method and basin parameters
-    async with async_session() as session:
+    async with default_organization_session() as session:
         project_count = await session.scalar(select(func.count()).select_from(Project))
         if project_count > 0 and not force:
             print("Projects already exist. Use force=True to re-seed. Skipping seeding.")

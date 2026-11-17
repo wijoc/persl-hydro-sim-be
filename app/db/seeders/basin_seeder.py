@@ -3,7 +3,7 @@ import asyncio
 from decimal import Decimal
 from sqlalchemy import select, func
 
-from app.db.database import async_session
+from app.db.seeders.access_seeder import default_organization_session
 from app.models.basin import Basin
 from app.models.basin_polygon import BasinPolygon
 from app.models.basin_parameter import BasinParameters
@@ -14,7 +14,7 @@ from app.models.basin_soil_type import BasinSoilType
 
 async def seed_basins() -> None:
     """Insert sample basins and related tables if the table is empty."""
-    async with async_session() as session:
+    async with default_organization_session() as session:
         basin_count = await session.scalar(select(func.count()).select_from(Basin))
         if basin_count == 0:
             basins_data = [

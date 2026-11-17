@@ -5,7 +5,7 @@ import uuid
 
 from sqlalchemy import select, func, or_
 
-from app.db.database import async_session
+from app.db.seeders.access_seeder import default_organization_session
 from app.models.basin_parameter import BasinParameters
 from app.models.calibration import Calibration
 from app.models.dataset import Dataset
@@ -26,7 +26,7 @@ class ProjectSimulationSeeder:
         pass
 
     async def seed(self, force: bool = False) -> None:
-        async with async_session() as session:
+        async with default_organization_session() as session:
             simulation_count = await session.scalar(select(func.count()).select_from(Simulation))
             if simulation_count > 0 and not force:
                 print("Project simulations already exist. Skipping seeding.")

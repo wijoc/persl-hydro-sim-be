@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import List
 
-from sqlalchemy import String, Integer, Text, DateTime, JSON, Boolean, func, ForeignKey
+from sqlalchemy import String, Integer, Text, DateTime, JSON, Boolean, func, ForeignKey, ForeignKeyConstraint, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,9 +11,17 @@ from app.db.base import Base
 
 class Project(Base):
     __tablename__ = "projects"
+    __table_args__ = (
+        # Target of same-organization composite FKs from scenarios and reports
+        UniqueConstraint("uid", "organization_uid", name = "uq_projects_uid_organization"),
+        # Basin and parent project must belong to the project's organization
+        ForeignKeyConstraint(["basin_uid", "organization_uid"], ["basins.uid", "basins.organization_uid"], name = "fk_projects_basin_same_org"),
+        ForeignKeyConstraint(["parent_project_uid", "organization_uid"], ["projects.uid", "projects.organization_uid"], name = "fk_projects_parent_same_org"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
+    organization_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.uid", ondelete="RESTRICT"), index=True, nullable=False)
     parent_project_uid: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.uid", ondelete="CASCADE"), index=True, nullable=True)
     basin_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("basins.uid", ondelete="CASCADE"), index=True, nullable=False)
 

@@ -1,5 +1,7 @@
 import asyncio
 
+from app.db.seeders.access_seeder import seed_access
+from app.db.seeders.user_seeder import seed_users
 from app.db.seeders.setting_seeder import seed_settings
 from app.db.seeders.soil_type_seeder import seed_soil_types
 from app.db.seeders.land_usage_seeder import seed_land_usages
@@ -13,6 +15,14 @@ from app.db.seeders.project_simulation_seeder import seed_project_simulations
 
 async def main() -> None:
     print("Starting master seeder execution...")
+
+    # Must run before any seeder that writes basins / datasets / projects (they belong to Demo Organization)
+    print("\n--- 0/9: Running access_seeder ---")
+    await seed_access()
+
+    # Development accounts (APP_ENV=dev only)
+    print("\n--- 0/9: Running user_seeder ---")
+    await seed_users()
 
     print("\n--- 1/9: Running setting_seeder ---")
     await seed_settings()
