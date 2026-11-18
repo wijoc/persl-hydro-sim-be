@@ -1,20 +1,23 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.mail import send_email
 from app.core.message_i18n import message
 from app.core.config import settings
 from app.core.security import (
     TokenError, TokenType, TokenValidationError,
-    create_access_token, create_refresh_token, decode_token, get_password_hash, verify_password,
+    create_access_token, create_refresh_token, decode_token, generate_opaque_token, get_password_hash, hash_opaque_token,
+    verify_password,
 )
 from app.dependencies.auth import AuthContext, resolve_auth_context, token_error
 from app.models.user import User
 from app.modules.auth.schemas import (
-    SUPERADMIN_ROLE_NAME, SUPERADMIN_ROLE_UID, SessionRole, SessionUser, LoginRequest, RefreshRequest, UpdateMeRequest, OrganizationMembership, SessionResponse, SwitchOrganizationRequest, TokenResponse,
+    SUPERADMIN_ROLE_NAME, SUPERADMIN_ROLE_UID, SessionRole, SessionUser, LoginRequest, RefreshRequest, UpdateMeRequest, ChangePasswordRequest, ForgotPasswordRequest, ResetPasswordRequest, OrganizationMembership, SessionResponse, SwitchOrganizationRequest, TokenResponse,
 )
+from app.modules.auth.auth_mail import password_reset_email
 from app.modules.auth.refresh_token_repository import RefreshTokenRepository
 from app.modules.organizations.organization_repository import OrganizationRepository
 from app.modules.users.schemas import RoleSummary
@@ -23,6 +26,12 @@ from app.modules.users.user_repository import UserRepository
 # A just-used refresh token is accepted again for this long without counting as reuse:
 # two browser tabs refreshing at the same moment must not log the user out
 REFRESH_REUSE_GRACE = timedelta(seconds = 10)
+
+# A reset link works once, for this long
+PASSWORD_RESET_LIFETIME = timedelta(minutes = 30)
+
+# At most one reset email per account in this period, so the endpoint can't be used to flood someone's inbox
+PASSWORD_RESET_COOLDOWN = timedelta(seconds = 60)
 
 
 class AuthService:
@@ -100,22 +109,62 @@ class AuthService:
 
     async def update_me(self, auth: AuthContext, data: UpdateMeRequest) -> SessionResponse:
         fields = data.model_dump(include = {"full_name", "picture_id"}, exclude_unset = True)
-
-        if data.new_password is not None:
-            if not data.current_password or not verify_password(data.current_password, auth.user.password):
-                raise HTTPException(
-                    status_code = status.HTTP_400_BAD_REQUEST,
-                    detail = {"message": message("auth.wrong_password"), "errors": {"currentPassword": [message("auth.wrong_password")]}},
-                )
-
-            fields["password"] = get_password_hash(data.new_password)
-
-            # Log out every other device; this session stays logged in
-            await self.refresh_tokens.revoke_user(auth.user.uid, except_family_uid = auth.session_uid)
-
         await self.users.update(auth.user, **fields)
-
         return await self.session(auth)
+
+    async def change_password(self, auth: AuthContext, data: ChangePasswordRequest) -> None:
+        if not verify_password(data.current_password, auth.user.password):
+            raise HTTPException(
+                status_code = status.HTTP_400_BAD_REQUEST,
+                detail = {"message": message("auth.wrong_password"), "errors": {"currentPassword": [message("auth.wrong_password")]}},
+            )
+
+        await self.users.update(auth.user, password = get_password_hash(data.new_password))
+
+        # Log out from every other device
+        # this session stays logged in
+        await self.refresh_tokens.revoke_user(auth.user.uid, except_family_uid = auth.session_uid)
+
+    async def forgot_password(self, data: ForgotPasswordRequest, background_tasks: BackgroundTasks) -> None:
+        """
+        Emails a reset link if the address belongs to an account. The caller answers the same in every case,
+        so the endpoint doesn't reveal which emails are registered. The email is sent after the response.
+        """
+        user = await self.users.get_by_email(data.email)
+
+        if not user:
+            return
+
+        now = datetime.now(timezone.utc)
+        if user.forgot_password_expires_at and user.forgot_password_expires_at - PASSWORD_RESET_LIFETIME > now - PASSWORD_RESET_COOLDOWN:
+            return
+
+        token, token_hash = generate_opaque_token()
+        await self.users.update(user, forgot_password_token = token_hash, forgot_password_expires_at = now + PASSWORD_RESET_LIFETIME)
+
+        link = f"{settings.FRONTEND_PASSWORD_RESET_URL}?token={token}"
+        minutes = int(PASSWORD_RESET_LIFETIME.total_seconds() // 60)
+        subject, text, html = password_reset_email(user.full_name or user.username, link, minutes)
+
+        # Send email
+        background_tasks.add_task(send_email, user.email, subject, text, html)
+
+    async def reset_password(self, data: ResetPasswordRequest) -> None:
+        user = await self.users.get_by_forgot_password_token_for_update(hash_opaque_token(data.token))
+        if not user:
+            raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("auth.reset_token_invalid"))
+
+        # Clearing the token -> the link single use
+        await self.users.update(
+            user,
+            password = get_password_hash(data.new_password),
+            forgot_password_token = None,
+            forgot_password_expires_at = None,
+            forgot_password_verified_at = datetime.now(timezone.utc),
+        )
+
+        # Revoke all refresh tokens -> user is logged out everywhere
+        await self.refresh_tokens.revoke_user(user.uid)
 
     @staticmethod
     def _decode_refresh_token(token: str):

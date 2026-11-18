@@ -1,13 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.message_i18n import message
 from app.core.schemas.api_response import ApiError, ApiResponse
 from app.dependencies.auth import CurrentAuth, get_session
 from app.modules.auth.auth_service import AuthService
-from app.modules.auth.schemas import LoginRequest, RefreshRequest, UpdateMeRequest, SessionResponse, SwitchOrganizationRequest, TokenResponse
+from app.modules.auth.schemas import (
+    ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, RefreshRequest, ResetPasswordRequest, SessionResponse,
+    SwitchOrganizationRequest, TokenResponse, UpdateMeRequest,
+)
 
 router = APIRouter(prefix = "/auth", tags = ["Auth"])
 
@@ -55,11 +58,50 @@ async def switch_organization(auth: CurrentAuth, service: Annotated[AuthService,
     return ApiResponse(success = True, message = message("auth.switch_success"), data = await service.switch_organization(auth, data))
 
 
-@router.get("/me", response_model = ApiResponse[SessionResponse])
+@router.get(
+    "/me",
+    response_model = ApiResponse[SessionResponse]
+)
 async def get_me(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)]):
     return ApiResponse(success = True, message = message("general.success"), data = await service.session(auth))
 
 
-@router.patch("/me", response_model = ApiResponse[SessionResponse])
+@router.patch(
+    "/me",
+    response_model = ApiResponse[SessionResponse]
+)
 async def update_me(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)], data: UpdateMeRequest):
     return ApiResponse(success = True, message = message("auth.profile_updated"), data = await service.update_me(auth, data))
+
+
+@router.post(
+    "/change-password",
+    response_model = ApiResponse[None],
+    responses = {status.HTTP_400_BAD_REQUEST: {"model": ApiError, "description": "Current password is wrong"}},
+)
+async def change_password(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)], data: ChangePasswordRequest):
+    await service.change_password(auth, data)
+
+    return ApiResponse(success = True, message = message("auth.password_changed"), data = None)
+
+
+@router.post("/forgot-password", response_model = ApiResponse[None])
+async def forgot_password(
+    service: Annotated[AuthService, Depends(_get_service)],
+    background_tasks: BackgroundTasks,
+    data: ForgotPasswordRequest,
+):
+    await service.forgot_password(data, background_tasks)
+
+    return ApiResponse(success = True, message = message("auth.password_reset_requested"), data = None)
+
+
+@router.post(
+    "/reset-password",
+    response_model = ApiResponse[None],
+    responses = {status.HTTP_400_BAD_REQUEST: {"model": ApiError, "description": "Link invalid, expired or already used"}},
+)
+async def reset_password(service: Annotated[AuthService, Depends(_get_service)], data: ResetPasswordRequest):
+    await service.reset_password(data)
+
+    return ApiResponse(success = True, message = message("auth.password_reset_success"), data = None)

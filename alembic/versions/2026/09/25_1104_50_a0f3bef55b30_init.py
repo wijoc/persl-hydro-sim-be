@@ -81,12 +81,16 @@ def upgrade() -> None:
     sa.Column('picture_id', sa.String(length=255), nullable=True),
     sa.Column('is_superadmin', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('last_organization_uid', sa.UUID(), nullable=True),
+    sa.Column('forgot_password_token', sa.String(length=64), nullable=True),
+    sa.Column('forgot_password_expires_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('forgot_password_verified_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['last_organization_uid'], ['organizations.uid'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('email'),
+    sa.UniqueConstraint('forgot_password_token'),
     sa.UniqueConstraint('uid'),
     sa.UniqueConstraint('username')
     )

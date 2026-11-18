@@ -1,0 +1,53 @@
+{#
+  Layout every email extends : header, body, footer.
+
+  Colours follow the report PDF (app/modules/reports/templates/report.html) :
+  - primary teal #009689,
+  - gray-800 text #1f2937
+  - gray-500 muted #6b7280
+  - gray-200 borders #e5e7eb
+  - teal-50 accent #f0fdfa.
+  Styles are inline and the layout is tables: many mail clients drop <style> and ignore flexbox or grid.
+  Child templates fill {% block content %}; use the button macro for the main action.
+#}
+{%- macro button(href, label) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0">
+  <tr>
+    <td style="border-radius:6px;background:#009689">
+      <a href="{{ href }}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:6px">{{ label }}</a>
+    </td>
+  </tr>
+</table>
+{%- endmacro -%}
+<!doctype html>
+<html lang="{{ locale }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ subject }}</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f3f4f6">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6">
+      <tr>
+        <td align="center" style="padding:32px 16px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;font-family:'DejaVu Sans',Arial,Helvetica,sans-serif;color:#1f2937">
+            <tr>
+              <td style="background:#009689;border-radius:8px 8px 0 0;padding:20px 32px;font-size:18px;font-weight:bold;color:#ffffff">{{ app_name }}</td>
+            </tr>
+            <tr>
+              <td style="padding:32px;font-size:15px;line-height:1.6">
+                {% block content %}{% endblock %}
+              </td>
+            </tr>
+            <tr>
+              <td style="background:#f0fdfa;border-top:1px solid #e5e7eb;border-radius:0 0 8px 8px;padding:16px 32px;font-size:12px;line-height:1.5;color:#6b7280">
+                {{ footer }}<br>
+                &copy; {{ year }} {{ app_name }}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

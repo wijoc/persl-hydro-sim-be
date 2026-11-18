@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -31,6 +33,16 @@ def verify_password(plain_password: str, hashed_password: str | None) -> bool:
         return False
     hashed_password_byte_enc = hashed_password.encode('utf-8')
     return bcrypt.checkpw(password = password_byte_enc, hashed_password = hashed_password_byte_enc)
+
+
+def generate_opaque_token() -> tuple[str, str]:
+    """Random single-use token for links (password reset): returns (token for the email, sha256 hex to store)."""
+    token = secrets.token_urlsafe(32)
+    return token, hash_opaque_token(token)
+
+
+def hash_opaque_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 class TokenType(StrEnum):

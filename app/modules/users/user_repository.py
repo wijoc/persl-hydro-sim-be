@@ -28,6 +28,23 @@ class UserRepository:
         )
         return (await self.db.execute(stmt.limit(1))).scalar_one_or_none()
 
+    async def get_by_email(self, email: str) -> User | None:
+        stmt = select(User).where(func.lower(User.email) == email.lower(), User.deleted_at.is_(None))
+        return (await self.db.execute(stmt.limit(1))).scalar_one_or_none()
+
+    async def get_by_forgot_password_token_for_update(self, token_hash: str) -> User | None:
+        """User with this open, unexpired reset link. Row lock: the same link submitted twice resets only once."""
+        stmt = (
+            select(User)
+            .where(
+                User.forgot_password_token == token_hash,
+                User.forgot_password_expires_at > func.now(),
+                User.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
     async def select_taken_fields(self, username: str | None, email: str | None, exclude_uid: uuid.UUID | None = None) -> set[str]:
         """Which of username / email already belong to another account (soft-deleted ones included, unique in the database)."""
         taken = set()

@@ -143,7 +143,20 @@ _messages: dict[str, dict[str, str]] = {
         "auth.organization_access_revoked": "You no longer have access to this organization.",
         "auth.organization_required": "Select an organization first.",
         "auth.not_a_member": "You are not a member of this organization.",
-        "auth.wrong_password": "Current password is incorrect.",
+        "auth.wrong_password": "Password is incorrect.",
+        "auth.password_changed": "Password changed successfully.",
+        "auth.password_reset_requested": "If an account exists for this email, a link to reset the password has been sent.",
+        "auth.password_reset_success": "Password reset successfully. Please log in with your new password.",
+        "auth.reset_token_invalid": "This reset link is invalid, has expired or was already used.",
+
+        # Emails
+        "mail.password_reset_subject": "Reset your Hydro Simulation password",
+        "mail.password_reset_greeting": "Hello {name},",
+        "mail.password_reset_intro": "We received a request to reset your password. The link below is valid for {minutes} minutes and can be used once.",
+        "mail.password_reset_action": "Reset password",
+        "mail.password_reset_ignore": "If you didn't request this, you can ignore this email: your password stays the same.",
+        "mail.link_fallback": "If the button doesn't work, copy this link into your browser:",
+        "mail.footer": "This email was sent automatically by {app}. Please don't reply to it.",
         "organizations.list_success": "Organizations retrieved successfully.",
         "organizations.created": "Organization created successfully.",
         "organizations.updated": "Organization updated successfully.",
@@ -308,7 +321,20 @@ _messages: dict[str, dict[str, str]] = {
         "auth.organization_access_revoked": "Anda tidak lagi memiliki akses ke organisasi ini.",
         "auth.organization_required": "Pilih organisasi terlebih dahulu.",
         "auth.not_a_member": "Anda bukan anggota organisasi ini.",
-        "auth.wrong_password": "Kata sandi saat ini salah.",
+        "auth.wrong_password": "Kata sandi salah.",
+        "auth.password_changed": "Kata sandi berhasil diubah.",
+        "auth.password_reset_requested": "Jika ada akun dengan email ini, tautan untuk mengatur ulang kata sandi telah dikirim.",
+        "auth.password_reset_success": "Kata sandi berhasil diatur ulang. Silakan masuk dengan kata sandi baru.",
+        "auth.reset_token_invalid": "Tautan atur ulang ini tidak valid, sudah kedaluwarsa, atau sudah digunakan.",
+
+        # Emails
+        "mail.password_reset_subject": "Atur ulang kata sandi Hydro Simulation Anda",
+        "mail.password_reset_greeting": "Halo {name},",
+        "mail.password_reset_intro": "Kami menerima permintaan untuk mengatur ulang kata sandi Anda. Tautan di bawah berlaku selama {minutes} menit dan hanya dapat digunakan sekali.",
+        "mail.password_reset_action": "Atur ulang kata sandi",
+        "mail.password_reset_ignore": "Jika Anda tidak memintanya, abaikan email ini: kata sandi Anda tidak berubah.",
+        "mail.link_fallback": "Jika tombol tidak berfungsi, salin tautan ini ke browser Anda:",
+        "mail.footer": "Email ini dikirim otomatis oleh {app}. Mohon tidak membalas email ini.",
         "organizations.list_success": "Data organisasi berhasil diambil.",
         "organizations.created": "Organisasi berhasil dibuat.",
         "organizations.updated": "Organisasi berhasil diperbarui.",
@@ -365,6 +391,11 @@ def _resolve_locale() -> str:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+def current_locale() -> str:
+    """The configured locale, e.g. for the lang attribute of an email."""
+    return _resolve_locale()
+
 
 def message(key: str, default: str | None = None) -> str:
     """

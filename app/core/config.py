@@ -24,6 +24,18 @@ class Settings(BaseSettings):
     # Renewed on every refresh, so this is how long a user may stay inactive before logging in again
     REFRESH_TOKEN_EXPIRE_DAYS: int = 3
 
+    # Password reset : the link in the email is FRONTEND_PASSWORD_RESET_URL?token=..., a page of the frontend
+    FRONTEND_PASSWORD_RESET_URL: str = "http://localhost:5173/reset-password"
+
+    # SMTP (Gmail: smtp.gmail.com, port 587 with STARTTLS, an App Password from https://myaccount.google.com/apppasswords).
+    # Without SMTP_USERNAME, emails are written to the log instead of sent (local development).
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM_EMAIL: str | None = None # defaults to SMTP_USERNAME
+    SMTP_FROM_NAME: str = "Hydro Simulation"
+
     # Seeders. Read here (from .env) instead of os.getenv, so a value added to .env works without recreating the container
     SEED_SUPERADMIN_USERNAME: str = "superadmin"
     SEED_SUPERADMIN_EMAIL: str = "superadmin@example.com"
