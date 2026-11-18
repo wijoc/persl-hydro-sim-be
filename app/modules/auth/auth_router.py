@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.message_i18n import message
@@ -72,6 +72,34 @@ async def get_me(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get
 )
 async def update_me(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)], data: UpdateMeRequest):
     return ApiResponse(success = True, message = message("auth.profile_updated"), data = await service.update_me(auth, data))
+
+
+@router.put(
+    "/me/picture",
+    response_model = ApiResponse[SessionResponse],
+    summary = "Upload own profile picture",
+    description = (
+        "multipart/form-data with one file field `picture`: JPEG, PNG or WebP, at most 5 MB. "
+        "Stored center-cropped to 512x512 WebP, without its metadata. Replaces the previous picture; "
+        "`user.pictureUrl` (relative to the API host) changes on every upload."
+    ),
+    responses = {status.HTTP_422_UNPROCESSABLE_ENTITY: {"model": ApiError, "description": "Missing file, too large, or not a JPEG / PNG / WebP image"}},
+)
+async def update_picture(
+    auth: CurrentAuth,
+    service: Annotated[AuthService, Depends(_get_service)],
+    picture: Annotated[UploadFile, File()],
+):
+    return ApiResponse(success = True, message = message("auth.picture_updated"), data = await service.update_picture(auth, picture))
+
+
+@router.delete(
+    "/me/picture",
+    response_model = ApiResponse[SessionResponse],
+    summary = "Remove own profile picture",
+)
+async def delete_picture(auth: CurrentAuth, service: Annotated[AuthService, Depends(_get_service)]):
+    return ApiResponse(success = True, message = message("auth.picture_removed"), data = await service.delete_picture(auth))
 
 
 @router.post(

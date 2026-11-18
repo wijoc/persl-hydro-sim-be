@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, APIRouter, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -21,6 +22,7 @@ from app.modules.settings.infiltration_coefficient_router import router as infil
 from app.modules.settings.setting_router import router as setting_router
 from app.modules.jobs.router import router as job_router
 from app.modules.reports.report_router import router as report_router
+from app.modules.users import user_picture
 from app.db.base import Base
 from app.db.database import engine, async_session
 from app.core.config import settings
@@ -112,6 +114,10 @@ api_router.include_router(job_router)
 api_router.include_router(report_router)
 
 app.include_router(api_router)
+
+# Profile pictures: public, unguessable random names, like most avatar hosting (an <img> can't send the bearer token).
+# check_dir = False: the directory is created by the first upload
+app.mount(user_picture.PICTURE_URL_PREFIX, StaticFiles(directory = user_picture.root(), check_dir = False), name = "pictures")
 
 @app.get("/")
 async def read_root():

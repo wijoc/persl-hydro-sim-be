@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     # Generated report files, relative to the working directory (/app in docker) or absolute.
     # Must be a persistent volume in production, see docs/report_generation.md
     REPORT_STORAGE_DIR: str = "storage/reports"
+    # Profile pictures, served at /storage/pictures. Persistent like REPORT_STORAGE_DIR
+    PICTURE_STORAGE_DIR: str = "storage/pictures"
 
     # Auth. No default on purpose: the app refuses to start without a signing key.
     # Generate one with: python -c "import secrets; print(secrets.token_urlsafe(64))"

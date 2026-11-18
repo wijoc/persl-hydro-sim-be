@@ -19,8 +19,8 @@ RUN pip install -r requirements.txt
 # Run as an unprivileged user
 RUN useradd --system --no-create-home --uid 10001 app
 
-# Report files; owned by app so a named volume mounted here starts writable
-RUN mkdir -p /app/storage/reports && chown -R app:app /app/storage
+# Report files and profile pictures; owned by app so a named volume mounted here starts writable
+RUN mkdir -p /app/storage/reports /app/storage/pictures && chown -R app:app /app/storage
 
 # COPY the application code into the image (filtered by .dockerignore). This image is immutable.
 COPY --chown=app:app . .

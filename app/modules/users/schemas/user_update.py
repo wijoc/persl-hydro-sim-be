@@ -23,5 +23,4 @@ class UserProfileUpdateRequest(BaseModel):
     email: EmailStr | None = None
     password: Password | None = None
     full_name: FullName
-    picture_id: Annotated[str | None, Field(default = None, max_length = 255)]
     is_superadmin: bool | None = None

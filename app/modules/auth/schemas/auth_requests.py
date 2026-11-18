@@ -39,7 +39,7 @@ class UpdateMeRequest(BaseModel):
     model_config = _config
 
     full_name: FullName
-    picture_id: Annotated[str | None, Field(default = None, max_length = 255)]
+    # The picture has its own endpoints (PUT / DELETE /auth/me/picture): it is a file, not a field
 
 
 class ChangePasswordRequest(BaseModel):

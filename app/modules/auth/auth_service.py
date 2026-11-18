@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import BackgroundTasks, HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.mail import send_email
@@ -21,6 +22,7 @@ from app.modules.auth.auth_mail import password_reset_email
 from app.modules.auth.refresh_token_repository import RefreshTokenRepository
 from app.modules.organizations.organization_repository import OrganizationRepository
 from app.modules.users.schemas import RoleSummary
+from app.modules.users import user_picture
 from app.modules.users.user_repository import UserRepository
 
 # A just-used refresh token is accepted again for this long without counting as reuse:
@@ -108,9 +110,45 @@ class AuthService:
         return SessionResponse(**await self._session_fields(auth))
 
     async def update_me(self, auth: AuthContext, data: UpdateMeRequest) -> SessionResponse:
-        fields = data.model_dump(include = {"full_name", "picture_id"}, exclude_unset = True)
+        fields = data.model_dump(include = {"full_name"}, exclude_unset = True)
         await self.users.update(auth.user, **fields)
+
         return await self.session(auth)
+
+    async def update_picture(self, auth: AuthContext, file: UploadFile) -> SessionResponse:
+        try:
+            # Convert to webp via user_picture.to_webp before run in threadpool,
+            # because it is CPU intensive and blocking
+            content = await run_in_threadpool(user_picture.to_webp, file)
+        except ValueError as error:
+            raise HTTPException(
+                status_code = status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail = {"message": str(error), "errors": {"picture": [str(error)]}},
+            )
+
+        picture_id = await run_in_threadpool(user_picture.save, content)
+
+        await self._replace_picture(auth, picture_id)
+
+        return await self.session(auth)
+
+    async def delete_picture(self, auth: AuthContext) -> SessionResponse:
+        await self._replace_picture(auth, None)
+
+        return await self.session(auth)
+
+    async def _replace_picture(self, auth: AuthContext, picture_id: str | None) -> None:
+        """File first, committed row, then the old file: the row never points to a missing file."""
+        old_picture_id = auth.user.picture_id
+
+        try:
+            await self.users.update(auth.user, picture_id = picture_id)
+            await self.db.commit()
+        except Exception:
+            user_picture.delete(picture_id)
+            raise
+
+        user_picture.delete(old_picture_id)
 
     async def change_password(self, auth: AuthContext, data: ChangePasswordRequest) -> None:
         if not verify_password(data.current_password, auth.user.password):

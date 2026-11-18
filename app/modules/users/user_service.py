@@ -138,7 +138,7 @@ class UserService:
             # A reset password logs the account out everywhere
             await self.refresh_tokens.revoke_user(user.uid)
         # Required columns can't be cleared
-        fields = {k: v for k, v in fields.items() if v is not None or k in ("full_name", "picture_id")}
+        fields = {k: v for k, v in fields.items() if v is not None or k == "full_name"}
 
         await self.users.update(user, **fields)
         member = await self.users.get_member(auth.organization_uid, uid) if auth.organization_uid else None
