@@ -42,8 +42,8 @@ class LandUsageRepository:
         else:
             stmt = stmt.order_by(asc(order_column), asc(BasinLandUsage.uid))
             
-        offset = filters.get("offset", 0)
-        limit = filters.get("limit", 10)
+        offset = filters.get("offset")
+        limit = filters.get("limit")
         stmt = stmt.offset(offset).limit(limit)
         
         result = await self.db.execute(stmt)

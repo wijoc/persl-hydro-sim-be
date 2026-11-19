@@ -82,11 +82,10 @@ class DatasetRepository:
         else:
             stmt = stmt.order_by(asc(order_column), asc(Dataset.uid))
 
-        limit = filters.get("limit", 10)
-        offset = filters.get("offset", 0)
+        limit = filters.get("limit")
+        offset = filters.get("offset")
 
-        if limit != -1:
-            stmt = stmt.offset(offset).limit(limit)
+        stmt = stmt.offset(offset).limit(limit)
 
         results = await self.db.execute(stmt)
         return list(results.all())

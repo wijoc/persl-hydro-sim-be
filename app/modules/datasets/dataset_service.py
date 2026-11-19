@@ -213,12 +213,14 @@ class DatasetService:
         order = query_params.order if query_params.order.lower() in allowed_order else "desc"
 
         safe_filters = {
-            "limit": query_params.limit,
-            "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
             "search": query_params.search.strip() if query_params.search else None
         }
+
+        if query_params.limit != -1:
+            safe_filters["limit"] = query_params.limit
+            safe_filters["offset"] = query_params.offset
         # logger.debug("safe_filters => %s", safe_filters)
 
         # prepare status filter
@@ -264,7 +266,7 @@ class DatasetService:
                 }
             response_items.append(DatasetResponse.model_validate(ds_dict))
 
-        limit = query_params.limit if query_params.limit > 0 else 10
+        limit = query_params.limit if query_params.limit > 0 else max(total_items, 1)
         total_pages = math.ceil(total_items / limit) if total_items > 0 else 1
 
         meta = PaginationResponse(

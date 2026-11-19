@@ -36,12 +36,14 @@ class SoilTypeService:
         search = query_params.search.strip() if query_params.search else None
 
         safe_filters = {
-            "limit": query_params.limit,
-            "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
             "search": search,
         }
+
+        if query_params.limit != -1:
+            safe_filters["limit"] = query_params.limit
+            safe_filters["offset"] = query_params.offset
 
         # Sanitize filter view
         allowed_view = {'overview', 'option'}
@@ -54,7 +56,7 @@ class SoilTypeService:
 
             # Pagination calculation
             total_results = await self.repository.count_soil_types_by_filter(safe_filters)
-            limit = query_params.limit if query_params.limit > 0 else 10
+            limit = query_params.limit if query_params.limit > 0 else max(total_results, 1)
             total_pages = math.ceil(total_results / limit) if total_results > 0 else 1
             current_page = query_params.page
 
@@ -67,8 +69,8 @@ class SoilTypeService:
             return soil_types, meta
         else :
             # Remove limit and offset if view is option
-            safe_filters.pop("limit")
-            safe_filters.pop("offset")
+            safe_filters.pop("limit", None)
+            safe_filters.pop("offset", None)
 
             soil_types_data = await self.repository.select_soil_types_option_by_filter(safe_filters)
             return [SoilTypeOptionResponse.model_validate(soil_type) for soil_type in soil_types_data], None

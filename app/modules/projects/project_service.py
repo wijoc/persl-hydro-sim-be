@@ -71,12 +71,14 @@ class ProjectService:
         order = query_params.order if query_params.order.lower() in allowed_order else "desc"
 
         safe_filters = {
-            "limit": query_params.limit,
-            "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
             "search": query_params.search.strip() if query_params.search else None
         }
+
+        if query_params.limit != -1:
+            safe_filters["limit"] = query_params.limit
+            safe_filters["offset"] = query_params.offset
 
         # prepare status filter
         if status_filters := StringUtil.get_valid_enum_values(query_params.status, ProjectStatus):
@@ -99,7 +101,7 @@ class ProjectService:
             total_results = await self.repository.count_projects_by_filter(safe_filters)
 
             # Pagination calculation
-            limit = query_params.limit if query_params.limit > 0 else 10
+            limit = query_params.limit if query_params.limit > 0 else max(total_results, 1)
             total_pages = math.ceil(total_results / limit) if total_results > 0 else 1
             current_page = query_params.page
 
@@ -112,8 +114,8 @@ class ProjectService:
             return projects, meta
         else:
             # Remove limit and offset if view is option
-            safe_filters.pop("limit")
-            safe_filters.pop("offset")
+            safe_filters.pop("limit", None)
+            safe_filters.pop("offset", None)
 
             projects_data = await self.repository.select_projects_option_by_filter(safe_filters)
             return [ProjectOptionResponse.model_validate(project) for project in projects_data], None

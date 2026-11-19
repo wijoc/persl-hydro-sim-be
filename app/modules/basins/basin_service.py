@@ -57,13 +57,15 @@ class BasinService:
         search = query_params.search.strip() if query_params.search else None
 
         safe_filters = {
-            "limit": query_params.limit,
-            "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
             "status": status,
             "search": search,
         }
+
+        if query_params.limit != -1:
+            safe_filters["limit"] = query_params.limit
+            safe_filters["offset"] = query_params.offset
 
         # Sanitize filter view
         allowed_view = {'overview', 'option', 'optionmap'}
@@ -93,7 +95,7 @@ class BasinService:
 
             # Pagination calculation
             total_results = await self.repository.count_basins_by_filter(safe_filters)
-            limit = query_params.limit if query_params.limit > 0 else 10
+            limit = query_params.limit if query_params.limit > 0 else max(total_results, 1)
             total_pages = math.ceil(total_results / limit) if total_results > 0 else 1
             current_page = query_params.page
 
@@ -106,8 +108,8 @@ class BasinService:
             return basins, meta
         else :
             # Remove limit and offset if view is option or optionmap
-            safe_filters.pop("limit")
-            safe_filters.pop("offset")
+            safe_filters.pop("limit", None)
+            safe_filters.pop("offset", None)
 
             basins_data = await self.repository.select_basins_option_by_filter(safe_filters)
             if view == "optionmap":

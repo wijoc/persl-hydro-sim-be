@@ -61,8 +61,8 @@ class BasinRepository:
             stmt = stmt.order_by(asc(order_column), asc(Basin.uid))
         
         # Apply pagination
-        offset = filters.get("offset", 0)
-        limit = filters.get("limit", 10)
+        offset = filters.get("offset")
+        limit = filters.get("limit")
         
         stmt = stmt.offset(offset).limit(limit)
         results = await self.db.execute(stmt)
@@ -108,8 +108,8 @@ class BasinRepository:
         else:
             stmt = stmt.order_by(asc(order_column), asc(Basin.uid))
         
-        offset = filters.get("offset", 0)
-        limit = filters.get("limit", 10)
+        offset = filters.get("offset")
+        limit = filters.get("limit")
         
         stmt = stmt.offset(offset).limit(limit)
         

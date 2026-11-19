@@ -46,29 +46,31 @@ class CalibrationService:
         project = await self.project_repository.get_by_uid(project_uid)
         if not project:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-            
+
         project_params = project.get("parameters") or {}
         method_params = project.get("method_parameters") or {}
-        
+
         # Sanitize filters
         allowed_order_by = {"created_at", "name"}
         allowed_order = {"asc", "desc"}
-        
+
         order_by = query_params.order_by if query_params.order_by in allowed_order_by else "created_at"
         order = query_params.order if query_params.order.lower() in allowed_order else "desc"
         search = query_params.search.strip() if query_params.search else None
-        
+
         safe_filters = {
-            "limit": query_params.limit,
-            "offset": query_params.offset,
             "order": order,
             "order_by": order_by,
             "search": search
         }
-        
+
+        if query_params.limit != -1:
+            safe_filters["limit"] = query_params.limit
+            safe_filters["offset"] = query_params.offset
+
         calibrations = await self.repository.get_calibrations_by_project_uid(project_uid, safe_filters)
         total_results = await self.repository.count_calibrations_by_project_uid(project_uid, safe_filters)
-        
+
         response = []
         for calib in calibrations:
             parameter_changes = []
@@ -93,14 +95,14 @@ class CalibrationService:
                 parameter_change = parameter_changes
             ))
 
-        limit = query_params.limit if query_params.limit > 0 else 10
+        limit = query_params.limit if query_params.limit > 0 else max(total_results, 1)
         total_pages = math.ceil(total_results / limit) if total_results > 0 else 1
-        
+
         meta = PaginationResponse(
             page = query_params.page,
             page_size = limit,
             total_pages = total_pages,
             total_results = total_results
         )
-            
+
         return response, meta

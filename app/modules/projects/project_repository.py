@@ -126,8 +126,8 @@ class ProjectRepository:
         else:
             stmt = stmt.order_by(asc(order_column), asc(Project.uid))
 
-        offset = filters.get("offset", 0)
-        limit = filters.get("limit", 10)
+        offset = filters.get("offset")
+        limit = filters.get("limit")
 
         stmt = stmt.offset(offset).limit(limit)
 
