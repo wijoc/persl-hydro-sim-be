@@ -1,0 +1,36 @@
+# VCS & tooling
+.git
+.gitignore
+.editorconfig
+.agents
+.claude
+.models
+docs
+
+# Python artifacts
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# Secrets — injected at runtime via env_file, never baked into the image
+.env
+.env.*
+
+# Docker files themselves, deploy scripts and CI
+docker
+deploy
+.github
+docker-compose*.yaml
+docker-compose*.yml
+.dockerignore
+
+# Local data
+storage
+docker-data
+data

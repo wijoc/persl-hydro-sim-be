@@ -132,6 +132,7 @@ dmypy.json
 .context
 .antigravity
 .agents
+.claude
 .antigravity.md
 .gemini.md
 .cursorrules
@@ -143,3 +144,5 @@ dmypy.json
 .editorconfig
 .gemini/
 
+# Generated report files (settings.REPORT_STORAGE_DIR)
+storage/

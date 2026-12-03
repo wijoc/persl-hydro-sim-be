@@ -14,7 +14,6 @@ class BasinInfiltrationCoefficientMatrix(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
     soil_type_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("basin_soil_types.uid", ondelete="CASCADE"), nullable=False)
     land_usage_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("basin_land_usages.uid", ondelete="CASCADE"), nullable=False)
     infiltration_coefficient: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)

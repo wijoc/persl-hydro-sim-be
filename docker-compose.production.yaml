@@ -1,13 +1,27 @@
+# Production and staging servers. deploy/docker/deploy.sh copies this file into each release,
+# /srv/hydro/<env>/releases/<release>/docker-compose.yaml; see docs/deploy_production_docker.md.
+# The image is built on a developer machine or in CI and loaded on the server, never built there.
+#
+# IMAGE_TAG and SHARED come from the release's own .env, written by hydro-deploy:
+#   IMAGE_TAG  the release, the image is hydro-api:<release>
+#   SHARED     /srv/hydro/<env>/shared, the settings and files every release uses
+
+# Fixed project name: every release manages the same container, so switching releases replaces it
+name: hydro
+
 services:
   api:
-    build:
-      context: .
-      dockerfile: docker/production/Dockerfile
-    ports:
-      - "80:8000" # Map host port 80 to container port 8000
+    image: hydro-api:${IMAGE_TAG:?IMAGE_TAG missing, deploy with deploy/docker/deploy.sh}
+    pull_policy: never # loaded with docker load, there is no registry
     env_file:
-      - .env.production # Use a specific prod env file, or rely on system env vars
+      - ${SHARED:?SHARED missing, deploy with deploy/docker/deploy.sh}/.env
     restart: always
-    # remove extra_hosts if the database live in it's own service like RDS
+    # All output (errors, tracebacks) goes to the project's own log, rotated by deploy/hydro-api.logrotate.
+    # exec: fastapi replaces sh, so it receives the stop signal
+    command: sh -c 'exec fastapi run app/main.py --host 0.0.0.0 --port 8000 >> /app/storage/logs/api.log 2>&1'
+    ports:
+      - "127.0.0.1:8000:8000" # localhost only: Caddy is the public entry
+    volumes:
+      - ${SHARED}/storage:/app/storage # reports, pictures and logs; survive every release
     extra_hosts:
-      - "host.docker.internal:host-gateway" # Crucial for reaching host DB
+      - "host.docker.internal:host-gateway" # reaches PostgreSQL on the host

@@ -1,0 +1,63 @@
+# Deploys the API to production with deploy/docker/deploy.sh. See docs/deploy_production_docker.md, section 7.
+#
+# - A push to master (including merging a pull request) deploys master.
+# - "Run workflow" in the Actions tab deploys any branch or tag, for example a release tag or a redeploy.
+# - Open pull requests deploy nothing.
+#
+# Secrets of the GitHub environment "production": DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS.
+name: Deploy production
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or tag to deploy
+        required: true
+        default: master
+
+# One deploy at a time; a newer push waits for the running deploy instead of cancelling it halfway
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # deploy.sh resolves branches and tags from origin
+
+      # Builds an arm64 image when the server is arm64; not needed for x86_64 servers, harmless there
+      - uses: docker/setup-qemu-action@v3
+
+      - name: SSH access to the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<EOF
+          Host hydro-production
+              HostName $DEPLOY_HOST
+              User $DEPLOY_USER
+              IdentityFile ~/.ssh/deploy_key
+              IdentitiesOnly yes
+          EOF
+
+      - name: Deploy
+        env:
+          REF: ${{ inputs.ref || 'master' }}
+        run: deploy/docker/deploy.sh production "$REF"

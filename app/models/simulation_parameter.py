@@ -13,7 +13,7 @@ class SimulationParameter(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
-    project_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.uid", ondelete="CASCADE"), Index=True, nullable=False)
+    project_uid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.uid", ondelete="CASCADE"), index=True, nullable=False)
 
     infiltration_coefficient: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
     soil_moisture_capacity_mm: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)

@@ -7,7 +7,7 @@ services:
     volumes:
       - .:/app # Live sync of your code
     env_file:
-      - .env # Loads your local .env file   command: ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "9000"]
+      - .env # Loads your local .env file
 
     # if want to encapsulate the docker and using bridge to postgresql
     # - this mean to allow the docker container to connect to the host database

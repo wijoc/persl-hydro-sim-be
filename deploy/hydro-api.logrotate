@@ -1,0 +1,12 @@
+# Install: sudo cp deploy/hydro-api.logrotate /etc/logrotate.d/hydro-api
+# copytruncate: systemd keeps api.log open in append mode, so the file is truncated in place instead of moved
+/srv/hydro/*/shared/storage/logs/*.log {
+    su hydro hydro
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

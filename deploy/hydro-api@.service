@@ -1,0 +1,33 @@
+# Template unit: %i is the environment, so hydro-api@production runs /srv/hydro/production/current.
+# Install: sudo cp deploy/hydro-api@.service /etc/systemd/system/ && sudo systemctl daemon-reload
+[Unit]
+Description=Hydro Simulation API (%i)
+After=network.target postgresql.service
+
+[Service]
+User=hydro
+Group=hydro
+WorkingDirectory=/srv/hydro/%i/current
+# DATABASE_URL and APP_LOCALE are read with os.getenv, PORT is used below
+EnvironmentFile=/srv/hydro/%i/shared/.env
+Environment=PYTHONUNBUFFERED=1
+# Matplotlib and fontconfig caches: the home folder is read-only under ProtectSystem=strict
+Environment=XDG_CACHE_HOME=/srv/hydro/.cache MPLCONFIGDIR=/srv/hydro/.cache/matplotlib
+# One process: the scheduler runs inside it. Localhost only: Caddy is the public entry
+ExecStart=/srv/hydro/%i/current/.venv/bin/fastapi run app/main.py --host 127.0.0.1 --port ${PORT}
+Restart=always
+RestartSec=5
+
+# Errors and tracebacks go to the project's own log, rotated by deploy/hydro-api.logrotate
+StandardOutput=append:/srv/hydro/%i/shared/storage/logs/api.log
+StandardError=append:/srv/hydro/%i/shared/storage/logs/api.log
+
+# Hardening: the filesystem is read-only for the app, except its shared storage
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/hydro/%i/shared/storage -/srv/hydro/.cache
+
+[Install]
+WantedBy=multi-user.target
