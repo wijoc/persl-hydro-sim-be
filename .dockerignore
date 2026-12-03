@@ -22,8 +22,10 @@ htmlcov
 .env
 .env.*
 
-# Docker files themselves
+# Docker files themselves, deploy scripts and CI
 docker
+deploy
+.github
 docker-compose*.yaml
 docker-compose*.yml
 .dockerignore
