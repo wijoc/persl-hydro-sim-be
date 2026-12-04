@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Server side of the Docker deploy. deploy/docker/deploy.sh installs it as /srv/hydro/<env>/hydro-deploy and runs it.
+# Server side of the Docker deploy. deploy/docker/deploy.sh installs it as /srv/hydro-simulation-api/hydro-deploy and runs it.
 #
 #   hydro-deploy deploy <release> <commit>   migrate with the loaded image hydro-api:<release>, then switch to it
 #   hydro-deploy rollback                    switch to the other release
 #
 # Layout, per environment (like a Laravel deploy):
-#   /srv/hydro/<env>/
+#   /srv/hydro-simulation-api/
 #     hydro-deploy                   this script
 #     current -> releases/<release>  the live release
 #     releases/<release>/            at most 2: the live one and the previous one

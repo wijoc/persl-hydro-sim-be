@@ -1,10 +1,10 @@
 # Production and staging servers. deploy/docker/deploy.sh copies this file into each release,
-# /srv/hydro/<env>/releases/<release>/docker-compose.yaml; see docs/deploy_production_docker.md.
+# /srv/hydro-simulation-api/releases/<release>/docker-compose.yaml; see docs/deploy_production_docker.md.
 # The image is built on a developer machine or in CI and loaded on the server, never built there.
 #
 # IMAGE_TAG and SHARED come from the release's own .env, written by hydro-deploy:
 #   IMAGE_TAG  the release, the image is hydro-api:<release>
-#   SHARED     /srv/hydro/<env>/shared, the settings and files every release uses
+#   SHARED     /srv/hydro-simulation-api/shared, the settings and files every release uses
 
 # Fixed project name: every release manages the same container, so switching releases replaces it
 name: hydro
