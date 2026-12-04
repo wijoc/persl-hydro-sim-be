@@ -36,9 +36,14 @@ target_metadata = Base.metadata
 # Change "DATABASE_URL" to match whatever name you chose inside your .env file
 db_url = os.getenv("DATABASE_URL")
 
-# Overwrite the URL inside alembic.ini if exists
+# Overwrite the URL inside alembic.ini if exists.
+# Use the app's converted URL (postgresql:// -> postgresql+asyncpg://, query params stripped):
+# a plain postgresql:// URL would make SQLAlchemy load psycopg2, which isn't installed.
+# % is doubled because set_main_option treats it as configparser interpolation (URL-encoded passwords).
 if db_url:
-    config.set_main_option("sqlalchemy.url", db_url)
+    from app.db.database import DATABASE_URL
+
+    config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
