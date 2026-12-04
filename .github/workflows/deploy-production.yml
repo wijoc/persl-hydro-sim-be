@@ -1,23 +1,22 @@
 # Deploys the API to production with deploy/docker/deploy.sh. Setup: docs/deploy_github_actions.md.
 #
-# - A push to master (including merging a pull request) deploys master.
-# - "Run workflow" in the Actions tab deploys any branch or tag, for example a release tag or a redeploy.
-# - Open pull requests deploy nothing.
+# - Pushing a version tag (0.0.1, 1.2.3: pattern *.*.*) deploys that tag.
+# - "Run workflow" in the Actions tab deploys the tag (or branch) typed in "ref", for example to redeploy.
+# - Pushes to branches, merges and pull requests deploy nothing.
 #
 # Secrets of the GitHub environment "production": DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS.
 name: Deploy production
 
 on:
   push:
-    branches: [master]
+    tags: ['*.*.*']
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch or tag to deploy
+        description: Tag to deploy, e.g. 0.0.1 (a branch also works)
         required: true
-        default: master
 
-# One deploy at a time; a newer push waits for the running deploy instead of cancelling it halfway
+# One deploy at a time; a newer tag waits for the running deploy instead of cancelling it halfway
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -69,5 +68,5 @@ jobs:
 
       - name: Deploy
         env:
-          REF: ${{ inputs.ref || 'master' }}
+          REF: ${{ inputs.ref || github.ref_name }} # the pushed tag, or the ref typed in Run workflow
         run: deploy/docker/deploy.sh production "$REF"
