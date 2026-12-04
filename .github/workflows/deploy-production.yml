@@ -1,4 +1,4 @@
-# Deploys the API to production with deploy/docker/deploy.sh. See docs/deploy_production_docker.md, section 7.
+# Deploys the API to production with deploy/docker/deploy.sh. Setup: docs/deploy_github_actions.md.
 #
 # - A push to master (including merging a pull request) deploys master.
 # - "Run workflow" in the Actions tab deploys any branch or tag, for example a release tag or a redeploy.
@@ -51,7 +51,7 @@ jobs:
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Empty secrets:$missing. Add them under Settings > Environments > production > Environment secrets (docs/deploy_production_docker.md, section 7)"
+            echo "::error::Empty secrets:$missing. Add them under Settings > Environments > production > Environment secrets (docs/deploy_github_actions.md, section 4)"
             exit 1
           fi
 
