@@ -1,6 +1,7 @@
 # Install: sudo cp deploy/hydro-api.logrotate /etc/logrotate.d/hydro-api
-# copytruncate: systemd keeps api.log open in append mode, so the file is truncated in place instead of moved
-/srv/hydro/*/shared/storage/logs/*.log {
+# copytruncate: the app keeps api.log open in append mode, so the file is truncated in place instead of moved
+# First path: the Docker deploy. Second: the native deploy (deploy/hydro-deploy.sh)
+/srv/hydro-simulation-api/shared/storage/logs/*.log /srv/hydro/*/shared/storage/logs/*.log {
     su hydro hydro
     daily
     rotate 14

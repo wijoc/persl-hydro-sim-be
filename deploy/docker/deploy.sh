@@ -22,7 +22,8 @@ REF=$2
 [[ $ENV_NAME == staging || $ENV_NAME == production ]] || die "environment must be staging or production"
 
 HOST="hydro-$ENV_NAME"
-BASE="/srv/hydro/$ENV_NAME"
+# Same folder on every server: staging and production run on separate servers, told apart by HOST
+BASE="/srv/hydro-simulation-api"
 
 if [[ $REF == rollback ]]; then
     # The server may ask before downgrading the database: run rollback from a terminal
