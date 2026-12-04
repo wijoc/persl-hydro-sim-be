@@ -1,4 +1,4 @@
-# Deploys the API to production with deploy/docker/deploy.sh. See docs/deploy_production_docker.md, section 7.
+# Deploys the API to production with deploy/docker/deploy.sh. Setup: docs/deploy_github_actions.md.
 #
 # - A push to master (including merging a pull request) deploys master.
 # - "Run workflow" in the Actions tab deploys any branch or tag, for example a release tag or a redeploy.
@@ -45,6 +45,16 @@ jobs:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
+          # An unset or misnamed secret arrives as an empty string: name it instead of failing later in ssh
+          missing=
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Empty secrets:$missing. Add them under Settings > Environments > production > Environment secrets (docs/deploy_github_actions.md, section 4)"
+            exit 1
+          fi
+
           install -d -m 700 ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key

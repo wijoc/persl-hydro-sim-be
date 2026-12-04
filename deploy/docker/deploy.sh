@@ -47,15 +47,19 @@ fi
 [[ $NAME =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]] || die "release name '$NAME' is not a valid docker tag"
 IMAGE="hydro-api:$NAME"
 
+# Check SSH and Docker access first: the checks below would read a failure as "no" and go on
+ARCH=$(ssh "$HOST" 'docker info >/dev/null && uname -m') \
+    || die "can't run docker on $HOST over SSH (see the ssh/docker error above)"
+
 if ssh "$HOST" "docker image inspect $IMAGE" >/dev/null 2>&1; then
     die "release $NAME already exists on $HOST. Tags are immutable: tag a new version"
 fi
 
 # Build for the server's CPU, which may differ from this machine's
-case $(ssh "$HOST" uname -m) in
+case $ARCH in
     x86_64) PLATFORM=linux/amd64 ;;
     aarch64 | arm64) PLATFORM=linux/arm64 ;;
-    *) die "unsupported server architecture" ;;
+    *) die "unsupported server architecture: $ARCH" ;;
 esac
 
 # A clean export of the commit: no local changes, no untracked files
