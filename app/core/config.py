@@ -50,7 +50,9 @@ class Settings(BaseSettings):
     def cors_origins(self) -> list[str]:
         if not self.BACKEND_CORS_ORIGINS:
             return ["*"]
-        return [origin.strip() for origin in self.BACKEND_CORS_ORIGINS.split(",") if origin.strip()]
+        # The browser's Origin header never ends with "/", and origins are compared exactly
+        origins = (origin.strip().rstrip("/") for origin in self.BACKEND_CORS_ORIGINS.split(","))
+        return [origin for origin in origins if origin]
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

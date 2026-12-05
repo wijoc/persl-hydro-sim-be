@@ -18,7 +18,10 @@ services:
     restart: always
     # All output (errors, tracebacks) goes to the project's own log, rotated by deploy/hydro-api.logrotate.
     # exec: fastapi replaces sh, so it receives the stop signal
-    command: sh -c 'exec fastapi run app/main.py --host 0.0.0.0 --port 8000 >> /app/storage/logs/api.log 2>&1'
+    # --forwarded-allow-ips: Caddy reaches the container through the Docker gateway, not 127.0.0.1, so
+    # trust its X-Forwarded-Proto; otherwise redirects (e.g. /basins -> /basins/) point to http:// and the
+    # browser blocks them as mixed content. Safe: the port is published on 127.0.0.1 only.
+    command: sh -c "exec fastapi run app/main.py --host 0.0.0.0 --port 8000 --forwarded-allow-ips '*' >> /app/storage/logs/api.log 2>&1"
     ports:
       - "127.0.0.1:8000:8000" # localhost only: Caddy is the public entry
     volumes:
