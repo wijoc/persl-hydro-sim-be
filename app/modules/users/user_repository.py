@@ -46,13 +46,13 @@ class UserRepository:
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
     async def select_taken_fields(self, username: str | None, email: str | None, exclude_uid: uuid.UUID | None = None) -> set[str]:
-        """Which of username / email already belong to another account (soft-deleted ones included, unique in the database)."""
+        """Which of username / email already belong to another active account (deleted accounts free them, see User)."""
         taken = set()
         for field, value in (("username", username), ("email", email)):
             if value is None:
                 continue
             column = getattr(User, field)
-            stmt = select(User.uid).where(func.lower(column) == value.lower())
+            stmt = select(User.uid).where(func.lower(column) == value.lower(), User.deleted_at.is_(None))
             if exclude_uid:
                 stmt = stmt.where(User.uid != exclude_uid)
             if (await self.db.execute(stmt.limit(1))).first():

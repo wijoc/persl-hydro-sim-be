@@ -1,10 +1,11 @@
 import math
 import uuid
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.message_i18n import message
+from app.core.mail import send_email
 from app.core.security import get_password_hash
 from app.dependencies.auth import AuthContext
 from app.models.role import Role
@@ -17,6 +18,7 @@ from app.modules.users.schemas import (
     RoleSummary, UserCreateRequest, UserFilter, UserOrganizationAssignRequest, UserProfileUpdateRequest,
     UserResponse, UserRoleUpdateRequest,
 )
+from app.modules.users.user_mail import account_created_email
 from app.modules.users.user_repository import UserRepository
 from app.shared.schemas import PaginationResponse
 
@@ -85,7 +87,9 @@ class UserService:
         user, role = await self._get_member(auth, uid)
         return _to_response(user, role)
 
-    async def create_user(self, auth: AuthContext, data: UserCreateRequest, organization_uid: uuid.UUID | None = None) -> UserResponse:
+    async def create_user(
+        self, auth: AuthContext, data: UserCreateRequest, background_tasks: BackgroundTasks, organization_uid: uuid.UUID | None = None,
+    ) -> UserResponse:
         organization_uid = active_organization(auth, organization_uid)
         role = await self._assignable_role(auth, organization_uid, data.role_uid)
 
@@ -101,6 +105,15 @@ class UserService:
             last_organization_uid = organization_uid,
         )
         await self.users.add_membership(user.uid, organization_uid, role.uid)
+
+        if data.send_email:
+            organization = await self.organizations.get_by_uid(organization_uid)
+            subject, text, html = account_created_email(
+                user.full_name, user.username, user.email, organization.name if organization else "-", role.name, data.password,
+            )
+            # Sent after the response; a failed email is logged and the user can still use "forgot password"
+            background_tasks.add_task(send_email, user.email, subject, text, html)
+
         return _to_response(user, role)
 
     async def change_role(

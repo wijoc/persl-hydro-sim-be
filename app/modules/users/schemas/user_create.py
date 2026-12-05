@@ -17,3 +17,4 @@ class UserCreateRequest(BaseModel):
     password: Password
     full_name: FullName
     role_uid: uuid.UUID
+    send_email: bool = False
