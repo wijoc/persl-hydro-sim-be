@@ -1,0 +1,27 @@
+{% extends "email/base.html" %}
+{% block content %}
+<p style="margin:0 0 16px">{{ greeting }}</p>
+<p style="margin:0 0 16px">{{ intro }}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:6px;border-collapse:separate">
+  {% for label, value in details %}
+  <tr>
+    <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;width:40%">{{ label }}</td>
+    <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;word-break:break-all">{{ value }}</td>
+  </tr>
+  {% endfor %}
+  <tr>
+    <td style="padding:8px 12px;color:#6b7280;width:40%">{{ password_label }}</td>
+    <td style="padding:8px 12px;font-family:'DejaVu Sans Mono',Consolas,monospace;font-weight:bold;word-break:break-all">{{ password }}</td>
+  </tr>
+</table>
+<p style="margin:16px 0 0">{{ login_hint }}</p>
+{{ button(link, action) }}
+<p style="margin:0 0 4px;font-size:12px;color:#6b7280">{{ link_fallback }}</p>
+<p style="margin:0 0 24px;font-size:12px;word-break:break-all"><a href="{{ link }}" style="color:#0d9488">{{ link }}</a></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px">
+  <tr>
+    <td style="padding:12px 16px;background:#fffbeb;border-left:4px solid #f59e0b;border-radius:4px;color:#92400e">{{ warning }}</td>
+  </tr>
+</table>
+<p style="margin:0;color:#6b7280">{{ ignore }}</p>
+{% endblock %}

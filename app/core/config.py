@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     # Password reset : the link in the email is FRONTEND_PASSWORD_RESET_URL?token=..., a page of the frontend
     FRONTEND_PASSWORD_RESET_URL: str = "http://localhost:5173/reset-password"
+    # Login page of the frontend, linked from the "account created" email
+    FRONTEND_LOGIN_URL: str = "http://localhost:5173/login"
 
     # SMTP (Gmail: smtp.gmail.com, port 587 with STARTTLS, an App Password from https://myaccount.google.com/apppasswords).
     # Without SMTP_USERNAME, emails are written to the log instead of sent (local development).

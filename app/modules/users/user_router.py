@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.message_i18n import message
@@ -54,10 +54,11 @@ async def get_user(
 async def create_user(
     auth: Annotated[AuthContext, Depends(require_permission(USER_CREATE))],
     service: Annotated[UserService, Depends(_get_service)],
+    background_tasks: BackgroundTasks,
     data: UserCreateRequest,
     organization_uid: OrganizationScope = None,
 ):
-    user = await service.create_user(auth, data, organization_uid)
+    user = await service.create_user(auth, data, background_tasks, organization_uid)
     return ApiResponse(status = status.HTTP_201_CREATED, success = True, message = message("users.created"), data = user)
 
 
