@@ -1,10 +1,11 @@
 import base64
+import re
 import uuid
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import UploadFile
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
 from app.shared.schemas.pagination_request import PaginationRequest
@@ -52,6 +53,10 @@ def map_image_data_url(file: UploadFile) -> str:
     return f"data:{mime_type};base64,{base64.b64encode(image).decode('ascii')}"
 
 
+# `sections[]` and `sections[0]`, `sections[1]`, ... form keys
+_INDEXED_SECTIONS = re.compile(r"sections\[\d*\]")
+
+
 class ReportFilter(PaginationRequest):
     # Newest first; order, order_by and search of PaginationRequest are not used
     project_id: uuid.UUID
@@ -74,6 +79,25 @@ class ReportCreateRequest(BaseModel):
     # Leaflet snapshot from the client, a PNG or JPEG file. Required for a pdf with gisMap
     # Declared after sections and format so its validator can read them
     map_image: Annotated[UploadFile | None, Field(default = None, validate_default = True)]
+
+    @model_validator(mode = "before")
+    @classmethod
+    def collect_sections(cls, data: Any) -> Any:
+        """Accept the array styles form libraries send: `sections` repeated, `sections[]`, or `sections[0]`, `sections[1]`, ..."""
+        if not isinstance(data, dict):
+            return data
+        indexed = [key for key in data if isinstance(key, str) and _INDEXED_SECTIONS.fullmatch(key)]
+        if not indexed:
+            return data
+        data = dict(data)
+        sections = data.get("sections", [])
+        sections = list(sections) if isinstance(sections, (list, tuple)) else [sections]
+        for key in indexed:
+            value = data.pop(key)
+            sections.extend(value if isinstance(value, (list, tuple)) else [value])
+        # Order is fixed by validate_sections, so the index itself doesn't matter
+        data["sections"] = sections
+        return data
 
     @field_validator("report_name")
     @classmethod

@@ -77,6 +77,9 @@ def _stamp_organization(session: Session, flush_context, instances) -> None:
         if not isinstance(obj, TENANT_MODELS):
             continue
         if scope.organization_uid is None:
-            # e.g. superadmin in "all organizations" mode creating data: an owner must be chosen first
+            # Superadmin in "all organizations" mode: keep an organization the service derived from a parent row
+            # (a report takes its project's). New top level data has no owner to derive: one must be chosen first
+            if scope.all_organizations and obj.organization_uid is not None:
+                continue
             raise HTTPException(status_code = status.HTTP_400_BAD_REQUEST, detail = message("auth.organization_required"))
         obj.organization_uid = scope.organization_uid

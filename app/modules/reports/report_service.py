@@ -39,6 +39,7 @@ class ReportService:
         self,
         repository: ReportRepository,
         project_service: ProjectService,
+        project_repository: ProjectRepository,
         simulation_service: SimulationService,
         simulation_repository: SimulationRepository,
         basin_repository: BasinRepository,
@@ -46,6 +47,7 @@ class ReportService:
     ):
         self.repository = repository
         self.project_service = project_service
+        self.project_repository = project_repository
         self.simulation_service = simulation_service
         self.simulation_repository = simulation_repository
         self.basin_repository = basin_repository
@@ -58,6 +60,9 @@ class ReportService:
 
         uid = uuid.uuid7()
         file_path = f"{uid}.{report_file.extension}"
+        # A report belongs to its project's organization, also for a superadmin in "all organizations" mode
+        # (no active organization to stamp it with, see app.core.tenancy)
+        organization_uid = await self.project_repository.get_organization_uid(data.project.uid)
 
         # File first : a row never points to a missing file.
         # A file whose row isn't committed is removed by cleanup_expired_reports
@@ -65,6 +70,7 @@ class ReportService:
         try:
             report = await self.repository.insert(Report(
                 uid = uid,
+                organization_uid = organization_uid,
                 project_uid = data.project.uid,
                 simulation_uid = data.discharge.simulation_uid if data.discharge else None,
                 name = data.name,
@@ -187,6 +193,7 @@ def build_report_service(db: AsyncSession) -> ReportService:
     return ReportService(
         repository = ReportRepository(db),
         project_service = ProjectService(repository = project_repository),
+        project_repository = project_repository,
         simulation_service = SimulationService(
             project_repository = project_repository,
             dataset_repository = dataset_repository,
