@@ -280,6 +280,11 @@ class ProjectRepository:
         result = await self.db.execute(select(Project.uid).where(Project.uid == project_uid).where(Project.deleted_at.is_(None)))
         return result.scalar_one_or_none() is not None
 
+    async def get_organization_uid(self, project_uid: uuid.UUID) -> uuid.UUID | None:
+        # Tenant filtered like every query: another organization's project answers None
+        result = await self.db.execute(select(Project.organization_uid).where(Project.uid == project_uid, Project.deleted_at.is_(None)))
+        return result.scalar_one_or_none()
+
     async def get_project_for_share(self, project_uid: uuid.UUID) -> Project | None:
         # FOR SHARE: an edit of this project (FOR UPDATE) waits until the caller commits
         result = await self.db.execute(
