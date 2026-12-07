@@ -85,7 +85,8 @@ class DatasetCreateRequest(BaseModel):
         return v
 
 
-class DatasetCreateResponse(BaseModel):
+# uid + name of the dataset an action touched; shared by duplicate, timeseries writes, validate and edit
+class DatasetBaseResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes = True,
         alias_generator = to_camel,
@@ -95,7 +96,12 @@ class DatasetCreateResponse(BaseModel):
     uid: uuid.UUID
     name: str
 
-class DatasetValidateResponse(DatasetCreateResponse):
+class DatasetCreateResponse(DatasetBaseResponse):
+    # True when a timeseries file was sent and stored with the dataset. The dataset is still a draft:
+    # the client calls validate next (automatic mode), which queues it or reports missing/invalid rows
+    file_uploaded: bool = False
+
+class DatasetValidateResponse(DatasetBaseResponse):
     status: DatasetStatus
 
 

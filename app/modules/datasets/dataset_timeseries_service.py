@@ -10,7 +10,7 @@ from app.core.message_i18n import message
 from app.models.dataset import Dataset
 from app.modules.datasets.dataset_repository import DatasetRepository
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
-from app.modules.datasets.schemas.dataset_create import DatasetCreateResponse, DatasetValidateResponse
+from app.modules.datasets.schemas.dataset_create import DatasetBaseResponse, DatasetValidateResponse
 from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTimeSeriesStatus, InputResolution, NormalizationMode, is_whole_years_range, MAX_DATASET_YEARS
 
 
@@ -144,7 +144,7 @@ class DatasetTimeseriesService:
         return None
 
 
-    async def input_dataset_timeseries(self, uid: uuid.UUID, data: DatasetTimeseriesInputRowRequest) -> DatasetCreateResponse:
+    async def input_dataset_timeseries(self, uid: uuid.UUID, data: DatasetTimeseriesInputRowRequest) -> DatasetBaseResponse:
         dataset, basin = await self._get_editable_dataset(uid)
 
         # Validation based on input_resolution
@@ -253,7 +253,7 @@ class DatasetTimeseriesService:
 
         # Timeseries, history and status are written in one transaction
         await self.dataset_repository.commit()
-        return DatasetCreateResponse(uid = dataset.uid, name = dataset.name)
+        return DatasetBaseResponse(uid = dataset.uid, name = dataset.name)
 
 
     async def delete_dataset_timeseries(self, uid: uuid.UUID, timeseries_uid: uuid.UUID) -> None:
@@ -444,7 +444,7 @@ class DatasetTimeseriesService:
         return keys
 
 
-    async def upload_dataset_timeseries(self, uid: uuid.UUID, file: UploadFile) -> DatasetCreateResponse:
+    async def upload_dataset_timeseries(self, uid: uuid.UUID, file: UploadFile) -> DatasetBaseResponse:
         # Check if dataset exists
         dataset, _ = await self._get_editable_dataset(uid)
 
@@ -614,4 +614,4 @@ class DatasetTimeseriesService:
 
         # Timeseries, history and status are written in one transaction
         await self.dataset_repository.commit()
-        return DatasetCreateResponse(uid = dataset.uid, name = dataset.name)
+        return DatasetBaseResponse(uid = dataset.uid, name = dataset.name)

@@ -18,7 +18,7 @@ from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesSer
 from app.modules.datasets.schemas.dataset_request import DatasetFilter
 from app.modules.datasets.schemas.dataset_data import DatasetStatus
 from app.modules.datasets.schemas.dataset_response import DatasetResponse, DatasetDetailResponse, DatasetSummaryResponse
-from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest, DatasetValidateResponse, DatasetUpdateRequest, DatasetUpdateResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetBaseResponse, DatasetCreateResponse, DatasetDuplicateRequest, DatasetValidateResponse, DatasetUpdateRequest, DatasetUpdateResponse
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest, DatasetTimeseriesUploadRequest
 from app.shared.schemas import PaginationResponse
 
@@ -151,7 +151,7 @@ async def update_dataset(
 
 @router.post(
     "/{uid}/duplicate",
-    response_model = ApiResponse[DatasetCreateResponse],
+    response_model = ApiResponse[DatasetBaseResponse],
     status_code = status.HTTP_201_CREATED,
     summary = "Duplicate a dataset",
     description = (
@@ -242,7 +242,7 @@ async def delete_dataset(
 
 @router.patch(
     "/{uid}/upload-timeseries",
-    response_model = ApiResponse[DatasetCreateResponse],
+    response_model = ApiResponse[DatasetBaseResponse],
     status_code = status.HTTP_200_OK,
     summary = "Upload timeseries file (merge)",
     description = "Rows in the file are inserted or updated; existing rows not in the file are kept. The dataset goes back to `draft`.",
@@ -274,7 +274,7 @@ async def upload_dataset_timeseries(
 
 @router.put(
     "/{uid}/input-timeseries",
-    response_model = ApiResponse[DatasetCreateResponse],
+    response_model = ApiResponse[DatasetBaseResponse],
     status_code = status.HTTP_200_OK,
     summary = "Create or replace one timeseries row",
     description = "Upsert keyed by date (and periodIndex for biweekly): an existing row of that period is replaced. The dataset goes back to `draft`.",
