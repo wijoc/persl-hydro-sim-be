@@ -24,7 +24,7 @@ class Simulation(Base):
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="scheduled") # scheduled, running, completed, failed
 
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     system_version: Mapped[str] = mapped_column(String(255), nullable=False, default="0.0.1")

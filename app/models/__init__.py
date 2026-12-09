@@ -21,6 +21,7 @@ from .setting import *
 from .simulation_metric import *
 from .simulation_parameter import *
 from .simulation import *
+from .simulation_history import *
 from .simulation_result_fj_mock import *
 from .simulation_result_nreca import *
 from .simulation_result import *

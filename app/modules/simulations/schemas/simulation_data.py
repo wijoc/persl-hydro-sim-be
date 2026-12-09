@@ -8,6 +8,16 @@ class SimulationStatus(str, Enum):
     FAILED = "failed"
     UNABLE_TO_RUN = "unable_to_run"
 
+class SimulationRunMode(str, Enum):
+    AUTOMATIC = "automatic"
+    MANUAL = "manual"
+
+class SimulationHistoryStatus(str, Enum):
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"
+
 class SimulationResolution(str, Enum):
     DAILY = "daily"
     MONTHLY = "monthly"

@@ -6,11 +6,12 @@ from fastapi import HTTPException, status
 
 from app.core.task_manager import task_manager, WorkerStatus
 from app.core.message_i18n import message
+from app.core.config import settings
 
 from app.models.simulation import Simulation
 from app.modules.simulations.simulation_repository import SimulationRepository
 from app.modules.simulations.schemas.simulation_create import SimulationCreate
-from app.modules.simulations.schemas.simulation_data import SimulationStatus, ComparisonMethod
+from app.modules.simulations.schemas.simulation_data import SimulationStatus, SimulationRunMode, SimulationHistoryStatus, ComparisonMethod
 from app.modules.simulations.schemas.simulation_request import SimulationCompareFilter
 from app.modules.simulations.schemas.simulation_response import (
     SimulationDischargeResponse,
@@ -90,6 +91,25 @@ class SimulationService:
 
         return project, dataset_uid
 
+    async def _log_history(
+        self,
+        simulation_uid: uuid.UUID,
+        mode: str,
+        old_status: str,
+        process_status: SimulationHistoryStatus,
+        started_at: datetime | None,
+        comment: str | None = None
+    ) -> None:
+        await self.simulation_repository.insert_history(
+            simulation_uid = simulation_uid,
+            mode = mode,
+            old_status = old_status,
+            process_status = process_status.value,
+            system_version = settings.SYSTEM_VERSION,
+            started_at = started_at,
+            comment = comment
+        )
+
     async def generate_simulation(self, project_uid: uuid.UUID) -> uuid.UUID:
         project, dataset_uid = await self._validate_project_and_get_dataset_info(project_uid)
 
@@ -113,16 +133,18 @@ class SimulationService:
 
     """ Run simulation pipeline for a project.
         Args:
+            mode: automatic (scheduler) or manual (on demand), recorded in the simulation history.
             ctx: Optional TaskContext injected by TaskManager. Provides cooperative
                 lifecycle control (pause/resume via asyncio.Event and cancellation
                 checkpoints via asyncio.CancelledError).
     """
-    async def run_simulation(self, project_uid: uuid.UUID, ctx = None) -> Simulation | None:
+    async def run_simulation(self, project_uid: uuid.UUID, mode: str = SimulationRunMode.MANUAL.value, ctx = None) -> Simulation | None:
         logger.info(f"[{project_uid}] Starting simulation process...")
         project, dataset_uid = await self._validate_project_and_get_dataset_info(project_uid)
 
         simulations = await self.simulation_repository.select_simulations_by_project_uid(project_uid)
         simulation_uid = None
+        old_status = SimulationStatus.SCHEDULED.value
 
         if simulations:
             # if one of it's row status is running -> check if actively running in TaskManager
@@ -140,6 +162,10 @@ class SimulationService:
                         status = SimulationStatus.FAILED,
                         error = "Previous run was interrupted"
                     )
+                    await self._log_history(
+                        sim.uid, mode, SimulationStatus.RUNNING.value, SimulationHistoryStatus.INTERRUPTED,
+                        started_at = sim.started_at, comment = "Previous run was interrupted"
+                    )
                 # Re-fetch simulations after recovery
                 simulations = await self.simulation_repository.select_simulations_by_project_uid(project_uid)
 
@@ -156,6 +182,7 @@ class SimulationService:
                     elif latest_sim.status in (SimulationStatus.SCHEDULED.value, SimulationStatus.FAILED.value):
                         logger.info(f"[{project_uid}] Re-running {latest_sim.status} simulation {latest_sim.uid}...")
                         simulation_uid = latest_sim.uid
+                        old_status = latest_sim.status
                     else:  # status is not completed
                         logger.info(f"[{project_uid}] Latest simulation status is {latest_sim.status} (not completed), skipping.")
                         return None
@@ -164,6 +191,7 @@ class SimulationService:
                 latest_sim = simulations[0]
                 if latest_sim.status in (SimulationStatus.SCHEDULED.value, SimulationStatus.FAILED.value):
                     simulation_uid = latest_sim.uid
+                    old_status = latest_sim.status
                 else:
                     logger.info(f"[{project_uid}] Simulation is in state {latest_sim.status}, skipping.")
                     return None
@@ -173,7 +201,14 @@ class SimulationService:
             simulation_uid = await self.generate_simulation(project_uid)
 
         # Set simulation status to running and store simulation data
-        simulation = await self.simulation_repository.update(simulation_uid, status = SimulationStatus.RUNNING)
+        started_at = datetime.now(timezone.utc)
+        simulation = await self.simulation_repository.update(
+            simulation_uid,
+            status = SimulationStatus.RUNNING,
+            started_at = started_at,
+            completed_at = None,
+            system_version = settings.SYSTEM_VERSION
+        )
         if not simulation:
             logger.error(f"[{project_uid}] Simulation {simulation_uid} not found to update status")
             return None
@@ -235,6 +270,8 @@ class SimulationService:
                 error = None
             )
 
+            await self._log_history(simulation.uid, mode, old_status, SimulationHistoryStatus.COMPLETED, started_at)
+
             # Set project status to completed
             await self.project_repository.update(
                 project_uid,
@@ -253,6 +290,9 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = "Simulation stopped by user"
             )
+            await self._log_history(
+                simulation.uid, mode, old_status, SimulationHistoryStatus.CANCELLED, started_at, "Simulation stopped by user"
+            )
             await self.project_repository.update(
                 project_uid,
                 status = ProjectStatus.FAILED.value
@@ -270,6 +310,7 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = error_message
             )
+            await self._log_history(simulation.uid, mode, old_status, SimulationHistoryStatus.FAILED, started_at, error_message)
             await self.project_repository.update(
                 project_uid,
                 status = ProjectStatus.FAILED.value
@@ -361,14 +402,15 @@ class SimulationService:
                 if simulations[0].status != SimulationStatus.SCHEDULED.value:
                     continue
 
-            background_tasks.add_task(self.run_simulation, project.uid)
+            background_tasks.add_task(self.run_simulation, project.uid, mode = SimulationRunMode.AUTOMATIC.value)
 
     """ Run simulation pipeline for a calibration, a calibration only owns 1 simulation.
         Calibration status follows project status: ready -> running -> completed / failed.
         Args:
+            mode: automatic (scheduler) or manual (on demand), recorded in the simulation history.
             ctx: Optional TaskContext injected by TaskManager (pause/resume/cancel checkpoints).
     """
-    async def run_calibration_simulation(self, calibration_uid: uuid.UUID, ctx = None) -> Simulation | None:
+    async def run_calibration_simulation(self, calibration_uid: uuid.UUID, mode: str = SimulationRunMode.MANUAL.value, ctx = None) -> Simulation | None:
         logger.info(f"[calibration:{calibration_uid}] Starting calibration simulation process...")
         calibration = await self.calibration_repository.get_by_uid(calibration_uid)
         if not calibration:
@@ -393,6 +435,10 @@ class SimulationService:
                     return None
                 # Stale running state from previous process failure, re-run the same simulation
                 logger.info(f"[calibration:{calibration_uid}] Stale running simulation found without active worker, recovering.")
+                await self._log_history(
+                    simulation.uid, mode, SimulationStatus.RUNNING.value, SimulationHistoryStatus.INTERRUPTED,
+                    started_at = simulation.started_at, comment = "Previous run was interrupted"
+                )
 
             # Scheduled, failed or stale running -> re-run the same simulation
             logger.info(f"[calibration:{calibration_uid}] Re-running {simulation.status} simulation {simulation.uid}...")
@@ -407,12 +453,15 @@ class SimulationService:
             ))
 
         # Set simulation and calibration status to running
+        old_status = simulation.status
+        started_at = datetime.now(timezone.utc)
         simulation = await self.simulation_repository.update(
             simulation.uid,
             status = SimulationStatus.RUNNING,
-            started_at = datetime.now(timezone.utc),
+            started_at = started_at,
             completed_at = None,
-            error = None
+            error = None,
+            system_version = settings.SYSTEM_VERSION
         )
         await self.calibration_repository.update(calibration_uid, status = ProjectStatus.RUNNING.value)
 
@@ -464,6 +513,7 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = None
             )
+            await self._log_history(simulation.uid, mode, old_status, SimulationHistoryStatus.COMPLETED, started_at)
             await self.calibration_repository.update(calibration_uid, status = ProjectStatus.COMPLETED.value)
 
             logger.info(f"[calibration:{calibration_uid}] Successfully completed simulation {simulation.uid}.")
@@ -476,6 +526,9 @@ class SimulationService:
                 status = SimulationStatus.FAILED,
                 completed_at = datetime.now(timezone.utc),
                 error = "Simulation stopped by user"
+            )
+            await self._log_history(
+                simulation.uid, mode, old_status, SimulationHistoryStatus.CANCELLED, started_at, "Simulation stopped by user"
             )
             await self.calibration_repository.update(calibration_uid, status = ProjectStatus.FAILED.value)
 
@@ -490,6 +543,7 @@ class SimulationService:
                 completed_at = datetime.now(timezone.utc),
                 error = error_message
             )
+            await self._log_history(simulation.uid, mode, old_status, SimulationHistoryStatus.FAILED, started_at, error_message)
             await self.calibration_repository.update(calibration_uid, status = ProjectStatus.FAILED.value)
 
             raise e
@@ -559,7 +613,7 @@ class SimulationService:
                     await self.calibration_repository.update(calibration.uid, status = ProjectStatus.COMPLETED.value)
                 continue
 
-            background_tasks.add_task(self.run_calibration_simulation, calibration.uid)
+            background_tasks.add_task(self.run_calibration_simulation, calibration.uid, mode = SimulationRunMode.AUTOMATIC.value)
 
     async def get_simulation_discharges(self, simulation_uid: uuid.UUID) -> SimulationDischargeResponse:
         context = await self.simulation_repository.get_discharge_context_by_simulation_uid(simulation_uid)
