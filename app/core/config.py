@@ -4,6 +4,8 @@ class Settings(BaseSettings):
     APP_ENV: str = "dev"
     APP_LOCALE: str = "en"
     DEBUG_MODE: bool = True
+    # Version of the calculation code, stored on each simulation and its run history
+    SYSTEM_VERSION: str = "0.0.1"
 
     # CORS Settings - comma separated string
     BACKEND_CORS_ORIGINS: str | None = None

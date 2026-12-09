@@ -20,7 +20,7 @@ from app.modules.datasets.schemas.dataset_data import DatasetStatus, DatasetTime
 from app.shared.schemas import PaginationResponse
 from app.shared.utils.string_util import StringUtil
 
-from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetCreateResponse, DatasetDuplicateRequest, DatasetUpdateRequest, DatasetUpdateResponse
+from app.modules.datasets.schemas.dataset_create import DatasetCreateRequest, DatasetBaseResponse, DatasetCreateResponse, DatasetDuplicateRequest, DatasetUpdateRequest, DatasetUpdateResponse
 from app.models.dataset import Dataset
 from app.modules.datasets.dataset_timeseries_service import DatasetTimeseriesService
 from app.modules.datasets.schemas.dataset_timeseries import DatasetTimeseriesInputRowRequest
@@ -39,7 +39,10 @@ class DatasetService:
         # Check if the basin exists before creating the dataset
         basin = await self.basin_repository.get_by_uid(data.basin_id)
         if not basin:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="basin invalid or basin not found")
+            raise HTTPException(
+                status_code = status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail = {"message": message("basins.not_found"), "errors": {"basinId": [message("basins.not_found")]}},
+            )
 
         # Create dataset database record
         dataset = Dataset(
@@ -58,7 +61,8 @@ class DatasetService:
 
         # Process the uploaded file to populate timeseries. The dataset is only flushed so far,
         # so a rejected file rolls the whole creation back instead of leaving an orphan draft.
-        if data.file and data.file.filename:
+        file_uploaded = bool(data.file and data.file.filename)
+        if file_uploaded:
             timeseries_service = DatasetTimeseriesService(self.dataset_repository)
             await timeseries_service.upload_dataset_timeseries(created_dataset.uid, data.file)
 
@@ -66,10 +70,11 @@ class DatasetService:
 
         return DatasetCreateResponse(
             uid = created_dataset.uid,
-            name = created_dataset.name
+            name = created_dataset.name,
+            file_uploaded = file_uploaded
         )
 
-    async def duplicate_dataset(self, uid: uuid.UUID, data: DatasetDuplicateRequest) -> DatasetCreateResponse:
+    async def duplicate_dataset(self, uid: uuid.UUID, data: DatasetDuplicateRequest) -> DatasetBaseResponse:
         # Lock the source so its range or rows can't change between reading it and copying its rows
         row = await self.dataset_repository.get_dataset_and_basin_by_uid(uid, for_update = True)
         if not row:
@@ -96,7 +101,7 @@ class DatasetService:
 
         await self.dataset_repository.commit()
 
-        return DatasetCreateResponse(
+        return DatasetBaseResponse(
             uid = created_dataset.uid,
             name = created_dataset.name
         )

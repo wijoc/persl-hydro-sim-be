@@ -87,6 +87,29 @@ class SimulationRepository:
         await self.db.refresh(simulation)
         return simulation
 
+    async def insert_history(
+        self,
+        simulation_uid: uuid.UUID,
+        mode: str,
+        old_status: str,
+        process_status: str,
+        system_version: str,
+        started_at = None,
+        comment: str | None = None
+    ) -> None:
+        from app.models.simulation_history import SimulationHistory
+
+        self.db.add(SimulationHistory(
+            simulation_uid = simulation_uid,
+            mode = mode,
+            old_status = old_status,
+            process_status = process_status,
+            system_version = system_version,
+            started_at = started_at,
+            comment = comment
+        ))
+        await self.db.commit()
+
     async def store_calculation_results(
         self,
         simulation_uid: uuid.UUID,

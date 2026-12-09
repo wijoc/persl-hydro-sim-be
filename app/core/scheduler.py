@@ -26,7 +26,7 @@ class AsyncTaskWrapper:
         target_uid = args[0] if args else kwargs.get("uid") or kwargs.get("project_uid") or kwargs.get("dataset_uid")
         task_manager.spawn(self.job_type, target_uid, coro_fn, *args, **kwargs)
 
-async def run_simulation_job(project_uid, ctx = None):
+async def run_simulation_job(project_uid, mode = "manual", ctx = None):
     try:
         async with async_session() as db:
             project_repo = ProjectRepository(db)
@@ -35,14 +35,14 @@ async def run_simulation_job(project_uid, ctx = None):
             basin_repo = BasinRepository(db)
             hydrology_service = HydrologyService(project_repo, dataset_repo, basin_repo)
             sim_service = SimulationService(project_repo, dataset_repo, sim_repo, hydrology_service)
-            await sim_service.run_simulation(project_uid, ctx = ctx)
+            await sim_service.run_simulation(project_uid, mode = mode, ctx = ctx)
     except asyncio.CancelledError:
         raise
     except Exception as e:
         logger.error(f"Error running simulation for project {project_uid}: {e}")
         raise
 
-async def run_calibration_simulation_job(calibration_uid, ctx = None):
+async def run_calibration_simulation_job(calibration_uid, mode = "manual", ctx = None):
     try:
         async with async_session() as db:
             project_repo = ProjectRepository(db)
@@ -51,7 +51,7 @@ async def run_calibration_simulation_job(calibration_uid, ctx = None):
             basin_repo = BasinRepository(db)
             hydrology_service = HydrologyService(project_repo, dataset_repo, basin_repo)
             sim_service = SimulationService(project_repo, dataset_repo, sim_repo, hydrology_service)
-            await sim_service.run_calibration_simulation(calibration_uid, ctx = ctx)
+            await sim_service.run_calibration_simulation(calibration_uid, mode = mode, ctx = ctx)
     except asyncio.CancelledError:
         raise
     except Exception as e:
